@@ -177,4 +177,9 @@ router.delete(
   }
 );
 
+// Mount the receipt-import sub-router (POST /import/analyze-receipt).
+// This router existed but was never mounted, so ReceiptImporter.jsx's call to
+// /households/:id/shopping-list/import/analyze-receipt permanently 404'd.
+router.use('/import', require('./shopping_import'));
+
 module.exports = router;

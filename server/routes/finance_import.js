@@ -114,12 +114,57 @@ const CATEGORY_KEYWORDS = {
 
 /**
  * SHARED ANALYSIS LOGIC
+ *
+ * Groups raw transactions by their normalized description, flags recurring
+ * patterns (2+ occurrences), auto-categorizes via CATEGORY_KEYWORDS, matches a
+ * household member by name, and detects duplicates against existing recurring
+ * costs. Returns `{ suggestions, vehicles, categories }` — the shape consumed by
+ * BankingView.jsx. (Previously a hollow stub that returned undefined, causing
+ * /process-statement and /analyze-receipt to silently return nothing.)
  */
 async function analyzeTransactions(tenantDb, householdId, rawTransactions) {
-  // ... existing code ...
+  const transactions = (rawTransactions || []).map((t) => ({
+    ...t,
+    normalized: t.normalized || normalizeDescription(t.description),
+  }));
+
   const groups = {};
+  transactions.forEach((t) => {
+    if (!groups[t.normalized]) groups[t.normalized] = [];
+    groups[t.normalized].push(t);
+  });
+
   const suggestions = [];
-  const existing = null;
+
+  // Fetch existing recurring costs (duplicate detection), members, vehicles, categories
+  const existingCosts = await new Promise((resolve) => {
+    tenantDb.all(
+      'SELECT * FROM recurring_costs WHERE household_id = ? AND is_active = 1',
+      [householdId],
+      (err, rows) => resolve(rows || [])
+    );
+  });
+
+  const members = await new Promise((resolve) => {
+    tenantDb.all('SELECT * FROM members WHERE household_id = ?', [householdId], (err, rows) =>
+      resolve(rows || [])
+    );
+  });
+
+  const vehicles = await new Promise((resolve) => {
+    tenantDb.all('SELECT * FROM vehicles WHERE household_id = ?', [householdId], (err, rows) =>
+      resolve(rows || [])
+    );
+  });
+
+  const categories = await new Promise((resolve) => {
+    tenantDb.all(
+      'SELECT * FROM finance_budget_categories WHERE household_id = ?',
+      [householdId],
+      (err, rows) => resolve(rows || [])
+    );
+  });
+
   for (const [norm, txs] of Object.entries(groups)) {
     const isRecurring = txs.length >= 2;
     const avgAmount = txs.reduce((sum, t) => sum + t.amount, 0) / txs.length;
@@ -134,9 +179,27 @@ async function analyzeTransactions(tenantDb, householdId, rawTransactions) {
       }
     }
 
-    // Try to identify member
+    // Try to identify member by full name or first name
     let memberId = null;
-    // ... existing code ...
+    for (const m of members) {
+      const mName = m.name?.toUpperCase();
+      const mFirstName = m.first_name?.toUpperCase();
+      if (
+        (mName && lastTx.description.toUpperCase().includes(mName)) ||
+        (mFirstName && lastTx.description.toUpperCase().includes(mFirstName))
+      ) {
+        memberId = m.id;
+        break;
+      }
+    }
+
+    // Check against existing recurring costs
+    const existing = existingCosts.find(
+      (ec) =>
+        normalizeDescription(ec.name) === norm ||
+        (ec.name && lastTx.description.toUpperCase().includes(ec.name.toUpperCase()))
+    );
+
     suggestions.push({
       name: lastTx.description,
       normalized: norm,
@@ -152,7 +215,14 @@ async function analyzeTransactions(tenantDb, householdId, rawTransactions) {
       already_exists: !!existing,
     });
   }
-  // ... existing code ...
+
+  return {
+    suggestions: suggestions
+      .filter((s) => s.is_recurring || s.already_exists || s.amount > 50)
+      .sort((a, b) => b.count - a.count),
+    vehicles,
+    categories,
+  };
 }
 
 /**
@@ -290,95 +360,12 @@ router.post(
       };
     });
 
-    // Analyze for recurring patterns
-    const groups = {};
-    transactions.forEach((t) => {
-      if (!groups[t.normalized]) groups[t.normalized] = [];
-      groups[t.normalized].push(t);
-    });
-
-    const suggestions = [];
-
-    // Fetch existing recurring costs to avoid duplicates and help with mapping
-    const existingCosts = await new Promise((resolve) => {
-      req.tenantDb.all(
-        'SELECT * FROM recurring_costs WHERE household_id = ? AND is_active = 1',
-        [req.hhId],
-        (err, rows) => resolve(rows || [])
-      );
-    });
-
-    const members = await new Promise((resolve) => {
-      req.tenantDb.all('SELECT * FROM members WHERE household_id = ?', [req.hhId], (err, rows) =>
-        resolve(rows || [])
-      );
-    });
-
-    const vehicles = await new Promise((resolve) => {
-      req.tenantDb.all('SELECT * FROM vehicles WHERE household_id = ?', [req.hhId], (err, rows) =>
-        resolve(rows || [])
-      );
-    });
-
-    const categories = await new Promise((resolve) => {
-      req.tenantDb.all(
-        'SELECT * FROM finance_budget_categories WHERE household_id = ?',
-        [req.hhId],
-        (err, rows) => resolve(rows || [])
-      );
-    });
-
-    for (const [norm, txs] of Object.entries(groups)) {
-      // If it appears multiple times, it's likely recurring
-      // Or if it's a known category (e.g. Netflix, Rent, Mortgage)
-      const isRecurring = txs.length >= 2;
-
-      const avgAmount = txs.reduce((sum, t) => sum + t.amount, 0) / txs.length;
-      const lastTx = txs[txs.length - 1];
-
-      // Try to identify member
-      let memberId = null;
-      for (const m of members) {
-        const mName = m.name.toUpperCase();
-        const mFirstName = m.first_name?.toUpperCase();
-        if (
-          lastTx.description.toUpperCase().includes(mName) ||
-          (mFirstName && lastTx.description.toUpperCase().includes(mFirstName))
-        ) {
-          memberId = m.id;
-          break;
-        }
-      }
-
-      // Check against existing
-      const existing = existingCosts.find(
-        (ec) =>
-          normalizeDescription(ec.name) === norm ||
-          lastTx.description.toUpperCase().includes(ec.name.toUpperCase())
-      );
-
-      suggestions.push({
-        name: lastTx.description,
-        normalized: norm,
-        amount: Math.abs(avgAmount),
-        is_income: avgAmount > 0,
-        frequency: 'monthly', // Default assumption
-        count: txs.length,
-        last_date: lastTx.date,
-        is_recurring: isRecurring,
-        member_id: memberId,
-        existing_id: existing?.id || null,
-        already_exists: !!existing,
-      });
-    }
-
-    res.json({
-      suggestions: suggestions
-        .filter((s) => s.is_recurring || s.already_exists || s.amount > 50)
-        .sort((a, b) => b.count - a.count),
-      vehicles,
-      categories,
-    });
+    // Analyze for recurring patterns using the shared analysis logic
+    // (deduplicated — previously this endpoint carried its own inline copy of the
+    // grouping/matching logic, which is exactly the drift that hollowed out
+    // analyzeTransactions() above.)
+    const analysis = await analyzeTransactions(req.tenantDb, req.hhId, transactions);
+    res.json(analysis);
   }
 );
 
