@@ -10,7 +10,7 @@ class CryptoService {
   constructor() {
     this.algorithm = 'aes-256-cbc';
     this.key = crypto.scryptSync(config.SECRET_KEY, 'salt', 32);
-    
+
     // Bind methods to preserve 'this' context when destructured
     this.encrypt = this.encrypt.bind(this);
     this.decrypt = this.decrypt.bind(this);
@@ -38,7 +38,9 @@ class CryptoService {
       const textParts = text.split(':');
       const iv = Buffer.from(textParts.shift(), 'hex');
       const encryptedText = Buffer.from(textParts.join(':'), 'hex');
-      const decipher = crypto.createCipheriv(this.algorithm, this.key, iv);
+      // Must be createDecipheriv — using createCipheriv here would re-encrypt
+      // the ciphertext instead of decrypting it, silently returning garbage.
+      const decipher = crypto.createDecipheriv(this.algorithm, this.key, iv);
       let decrypted = decipher.update(encryptedText);
       decrypted = Buffer.concat([decrypted, decipher.final()]);
       return decrypted.toString();
