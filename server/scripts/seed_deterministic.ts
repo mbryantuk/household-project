@@ -33,7 +33,8 @@ async function runSeed() {
       { headers: { 'x-bypass-maintenance': 'true' } }
     );
 
-    const { token, household } = loginRes.data;
+    // API responses are wrapped in a { success, data } envelope (utils/response.js)
+    const { token, household } = loginRes.data.data;
     const householdId = household.id;
     const authHeader = { Authorization: `Bearer ${token}`, 'x-bypass-maintenance': 'true' };
 
@@ -46,7 +47,7 @@ async function runSeed() {
       const res = await axios.post(`${API_URL}/households/${householdId}/members`, member, {
         headers: authHeader,
       });
-      members.push(res.data);
+      members.push(res.data.data);
     }
     console.log(`✅ Created 5 members.`);
 
@@ -59,7 +60,7 @@ async function runSeed() {
         acc,
         { headers: authHeader }
       );
-      accounts.push(res.data);
+      accounts.push(res.data.data);
     }
     console.log(`✅ Created 2 bank accounts.`);
 
