@@ -189,16 +189,28 @@ apiRouters.forEach((r) => {
 // Public / Unauthenticated routes
 app.use('/api/public/calendar', publicCalendarFeed);
 
-app.get('/api/system/status', async (req, res) => {
-  const { users: userTable } = require('./db/schema');
-  const { count } = require('drizzle-orm');
-  const [row] = await req.ctx.db.select({ val: count() }).from(userTable);
-  res.json({ success: true, data: { needsSetup: Number(row.val) === 0 } });
+// Express 4 does not auto-catch async rejections, so these handlers MUST
+// try/catch: /api/system/status is the deploy script's health-check cutover
+// target, and an unguarded `await` here hangs the request forever when
+// Postgres is down instead of failing fast.
+app.get('/api/system/status', async (req, res, next) => {
+  try {
+    const { users: userTable } = require('./db/schema');
+    const { count } = require('drizzle-orm');
+    const [row] = await req.ctx.db.select({ val: count() }).from(userTable);
+    res.json({ success: true, data: { needsSetup: Number(row.val) === 0 } });
+  } catch (err) {
+    next(err);
+  }
 });
 
-app.get('/api/system/metrics', async (req, res) => {
-  res.set('Content-Type', register.contentType);
-  res.end(await register.metrics());
+app.get('/api/system/metrics', async (req, res, next) => {
+  try {
+    res.set('Content-Type', register.contentType);
+    res.end(await register.metrics());
+  } catch (err) {
+    next(err);
+  }
 });
 
 // 🏠 5. SPA CATCH-ALL
