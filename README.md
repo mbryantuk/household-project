@@ -35,8 +35,8 @@ Hearthstone is a high-performance, multi-tenant Household Management SaaS design
 ## 🛠️ Tech Stack
 
 - **Frontend:** React 19, Vite, **MUI Joy UI**, React Router 6.
-- **Backend:** Node.js, Express 5, JWT Authentication.
-- **Database:** SQLite (Global Registry + Individual Tenant Databases).
+- **Backend:** Node.js, Express 4, JWT Authentication.
+- **Database:** PostgreSQL (global identity/tenancy registry) + per-household SQLite tenant databases.
 - **DevOps:** Docker, Docker Compose, GitHub Actions Ready.
 
 ## 📦 Setup & Installation

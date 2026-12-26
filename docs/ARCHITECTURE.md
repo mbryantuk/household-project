@@ -50,7 +50,7 @@ graph TD
 
 The system uses a strict "Context Injection" pattern:
 
-1. **Auth Middleware:** Verifies JWT or Clerk session.
+1. **Auth Middleware:** Verifies the JWT access token (issued by `/api/auth/login`).
 2. **Tenant Middleware:** Inspects the `x-household-id` header and verifies the user has access via the Global Registry.
 3. **Database Injection:** Dynamically opens/locates the correct SQLite file (`server/data/household-{id}.db`) and attaches the connection to `req.tenantDb`.
 

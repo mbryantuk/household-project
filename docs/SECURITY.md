@@ -33,8 +33,10 @@ The `tenant.js` middleware enforces the following lifecycle:
 
 ### Modern Identity Providers
 
-- **Clerk Integration:** Supports enterprise-grade SSO, social login, and managed MFA.
-- **Passkeys (WebAuthn):** Fully supported for passwordless, phishing-resistant authentication.
+- **Passkeys (WebAuthn):** Fully supported for passwordless, phishing-resistant authentication (`/api/passkeys`).
+- **JWT:** Stateless access tokens are the primary authentication mechanism (see Session Management below).
+
+> Note: The Clerk integration advertised in earlier revisions was removed in Phase 14; authentication is now fully self-hosted (JWT + WebAuthn).
 
 ### Session Management
 
@@ -68,7 +70,7 @@ All incoming request payloads (Body, Query, Params) are recursively processed by
 Hearthstone implements a restrictive CSP to prevent the execution of untrusted scripts and unauthorized data exfiltration.
 
 - `default-src: 'self'`
-- `script-src`: Restricts to trusted domains (e.g., Clerk, Google Fonts).
+- `script-src`: Restricts to trusted domains (e.g., the jsDelivr CDN).
 - `connect-src`: Only allows API calls to the origin and specified analytics endpoints.
 
 ### CORS Whitelisting

@@ -366,7 +366,7 @@ _Goal: Transition from a reactive management system to a proactive automation en
 
 _Goal: Enhance the multi-user experience with direct communication, improved onboarding, and systemic feedback loops._
 
-- [x] **Item 241:** Implement a real "Invite via Email" flow that allows adding users who don't have an account yet, generating registration tokens.
+- [ ] **Item 241:** Implement a real "Invite via Email" flow that allows adding users who don't have an account yet, generating registration tokens. ⚠️ Partial — creating the user + household link works (`POST /api/households/:id/users`) and QR/guest-token invites exist, but no email is ever sent: the email worker (`services/queue.js`) only logs and "simulates success" (no nodemailer/SendGrid/Postmark wired up).
 - [x] **Item 242:** Create a central "Notification History" view allowing users to browse and search through past household alerts.
 - [x] **Item 243:** Implement a "Household Message Board" widget for pinning important notes, WiFi passwords, or local emergency contacts.
 - [x] **Item 244:** Add "Active Member" avatars to the header showing who is currently online in the household (via Socket.io).
@@ -406,7 +406,8 @@ _Goal: Leverage historical data for accurate forecasting and improve external in
 
 _Goal: Deepen financial data integration and provide automated ingestion pipelines._
 
-- [x] **Item 271:** Mock Plaid Integration - Create a sandbox environment to simulate linking real-world bank accounts and fetching live balances.
+- [ ] **Item 271:** Mock Plaid Integration - Create a sandbox environment to simulate linking real-world bank accounts and fetching live balances.
+  - ❌ **Not implemented** (corrected per `HEALTH_AUDIT_2026-12-26.md`): no Plaid code exists anywhere in the repo — this was checked off in error. Bank ingestion today is CSV/PDF upload → `analyzeTransactions()` (see `routes/finance_import.js`), not a Plaid sandbox.
 - [x] **Item 272:** Automated Transaction Categorization - Implement a keyword-based auto-categorization engine for imported CSV/PDF data.
 - [x] **Item 273:** Multi-Currency Support - Support secondary currencies for accounts and assets with manual exchange rate overrides.
 - [x] **Item 274:** PDF Statement Scraping - Implement server-side extraction of transaction tables from uploaded bank PDF statements using `pdf-parse`.
