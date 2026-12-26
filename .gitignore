@@ -9,3 +9,14 @@ server/backups/*
 
 # Operations Secrets
 scripts/ops/.env.nightly
+
+# Test/CI + local artifacts — regenerated on every run, keep out of version control
+server/test-report.json
+server/api-coverage.json
+/api-coverage.json
+/test.db
+test-results/
+server/.expo/
+/fix-imports.js
+/test-db.js
+web/lint_log.txt
