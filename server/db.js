@@ -8,7 +8,11 @@ const { initializeHouseholdSchema } = require('./schema');
  * Still used for individual household data files.
  */
 
-const DATA_DIR = path.join(__dirname, 'data');
+// Tenant SQLite files live here by default. Tests override TENANT_DATA_DIR to an
+// isolated directory so they never reuse stale/corrupt household_*.db files from
+// previous runs (which caused SQLITE_NOTADB + cross-test data leakage) and never
+// pollute the dev/production data directory.
+const DATA_DIR = process.env.TENANT_DATA_DIR || path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // Global SQLite is now LEGACY and mostly used for backward compatibility during migration
@@ -29,11 +33,11 @@ function getHouseholdDb(id) {
   if (tenantDbs[id]) return tenantDbs[id];
   const dbPath = path.join(DATA_DIR, `household_${id}.db`);
   const db = new sqlite3.Database(dbPath);
-  
+
   db.serialize(() => {
-    db.run("PRAGMA journal_mode = WAL;");
-    db.run("PRAGMA synchronous = NORMAL;");
-    db.run("PRAGMA busy_timeout = 5000;");
+    db.run('PRAGMA journal_mode = WAL;');
+    db.run('PRAGMA synchronous = NORMAL;');
+    db.run('PRAGMA busy_timeout = 5000;');
   });
 
   tenantDbs[id] = db;
@@ -48,18 +52,20 @@ async function ensureHouseholdSchema(db, id) {
   if (tenantInitPromises[id]) {
     return await tenantInitPromises[id];
   }
-  
+
   tenantInitPromises[id] = new Promise((resolve, reject) => {
-    initializeHouseholdSchema(db).then(() => {
-      // Because db.serialize queues operations, this dummy query will
-      // only execute after the schema initialization queue finishes.
-      db.get('SELECT 1', (err) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    }).catch(reject);
+    initializeHouseholdSchema(db)
+      .then(() => {
+        // Because db.serialize queues operations, this dummy query will
+        // only execute after the schema initialization queue finishes.
+        db.get('SELECT 1', (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      })
+      .catch(reject);
   });
-  
+
   return await tenantInitPromises[id];
 }
 
@@ -106,4 +112,5 @@ module.exports = {
   dbGet,
   dbAll,
   dbRun,
+  DATA_DIR,
 };

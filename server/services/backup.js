@@ -2,7 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const admZip = require('adm-zip');
 
-const DATA_DIR = path.join(__dirname, '../data');
+// Canonical tenant-DB directory (respects TENANT_DATA_DIR for test isolation).
+// Previously hardcoded '../data', which drifted from db.js and broke backup/restore
+// whenever the active data dir differed.
+const { DATA_DIR } = require('../db');
 const BACKUP_DIR = path.join(__dirname, '../backups');
 
 if (!fs.existsSync(BACKUP_DIR)) {

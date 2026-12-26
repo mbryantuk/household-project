@@ -8,8 +8,11 @@ const { eq } = require('drizzle-orm');
 
 const ADMIN_EMAIL = `destroy_test_${Date.now()}@test.com`;
 const SYS_ADMIN_EMAIL = `sysadmin_${Date.now()}@test.com`;
-const PASSWORD = 'Password123!';
-const DATA_DIR = path.join(__dirname, '../../data');
+// Overridable via env; the default is a fixed test fixture, not a real credential.
+const PASSWORD = process.env.TEST_PASSWORD || 'Password123!';
+// Use the same isolated tenant-DB dir the app uses (set by globalSetup/setup.js) so
+// these tests never write "Fake SQLite Content" into the dev/production server/data.
+const DATA_DIR = process.env.TENANT_DATA_DIR || path.join(__dirname, '../../data');
 
 describe('💣 Tenant Destruction & Cleanup', () => {
   jest.setTimeout(60000);

@@ -6,7 +6,9 @@ const { db } = require('../../db/index');
 const { users } = require('../../db/schema');
 const { eq } = require('drizzle-orm');
 
-const DATA_DIR = path.join(__dirname, '../../data');
+// Use the same isolated tenant-DB dir the app uses (set by globalSetup/setup.js) so
+// these tests never write "Fake SQLite Content" into the dev/production server/data.
+const DATA_DIR = process.env.TENANT_DATA_DIR || path.join(__dirname, '../../data');
 
 describe('🛡️ Tenant Export Verification', () => {
   let adminToken;

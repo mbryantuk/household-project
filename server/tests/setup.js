@@ -1,4 +1,12 @@
 const { TextEncoder, TextDecoder } = require('util');
+const os = require('os');
+const path = require('path');
+
+// Re-assert the isolated tenant-DB dir in every worker. globalSetup.js cleans it and
+// sets it in the main process, but env propagation to workers is not guaranteed, so
+// this is the authoritative per-worker fallback (same path expression as globalSetup).
+process.env.TENANT_DATA_DIR =
+  process.env.TENANT_DATA_DIR || path.join(os.tmpdir(), 'hearth-test-tenant-data');
 
 // Node.js 22 has these globally, but Jest's VM context might not expose them to dependencies
 // that check for them on `global` or `window`.

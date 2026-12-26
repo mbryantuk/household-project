@@ -13,6 +13,8 @@ const { NotFoundError, AppError, ConflictError } = require('@hearth/shared');
 const response = require('../utils/response');
 const QRCode = require('qrcode');
 const { invitations } = require('../db/schema');
+// Canonical tenant-DB directory (respects TENANT_DATA_DIR for test isolation).
+const { DATA_DIR } = require('../db');
 
 /**
  * POST /api/households/:id/guest-token
@@ -283,8 +285,9 @@ router.delete('/:id', authenticateToken, requireHouseholdRole('admin'), async (r
       await tx.delete(households).where(eq(households.id, householdId));
     });
 
-    // Cleanup SQLite file
-    const dbPath = path.join(__dirname, '../data', `household_${householdId}.db`);
+    // Cleanup SQLite file (use the canonical DATA_DIR so this matches where
+    // getHouseholdDb actually writes — previously hardcoded '../data' drifted).
+    const dbPath = path.join(DATA_DIR, `household_${householdId}.db`);
     if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
 
     response.success(res, { message: 'Household deleted' });
