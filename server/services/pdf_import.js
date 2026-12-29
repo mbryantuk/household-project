@@ -17,9 +17,8 @@ async function extractTransactionsFromPdf(filePath) {
     const transactions = [];
 
     // Common date patterns: DD/MM/YYYY, DD MMM YYYY, YYYY-MM-DD
-    // eslint-disable-next-line no-useless-escape
     const dateRegex =
-      /(\d{1,2}[\/\-\s](?:\d{1,2}|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[\/\-\s]\d{2,4})/i;
+      /(\d{1,2}[/\-\s](?:\d{1,2}|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[/\-\s]\d{2,4})/i;
     // Amount pattern: £?1,234.56 or -1234.56
     const amountRegex = /([-£]?\d{1,3}(?:,\d{3})*(?:\.\d{2}))/;
 
