@@ -13,9 +13,11 @@ The primary deployment mechanism is **Docker Compose**. This ensures that the No
 1. **Update Code:** Pull the latest stable branch.
 2. **Build & Restart:**
    ```bash
-   ./scripts/deploy/deploy_verify.sh "Release comment"
+   ./scripts/deploy/redeploy.sh
    ```
-   _This script handles the `docker compose up --build`, executes migrations, and triggers the verification suite._
+   _This git-free script rebuilds the `hearth-app` image (`docker compose build`), recreates the container (`--no-deps`, leaving db/redis untouched), and polls `/api/system/status` until healthy. Server code is copied into the image at build time, so a code change requires this rebuild. If you changed the Postgres (Drizzle) schema, run `docker exec hearth-app npm run db:push` afterwards._
+
+> **Warning:** Do NOT use `scripts/deploy/deploy_verify.sh` (which root `npm run deploy` also invokes). It runs `git add . && git commit && git push` — an unconditional commit-and-push of the whole working tree, bypassing review.
 
 ---
 

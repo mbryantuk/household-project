@@ -102,11 +102,12 @@ You must structure your response in exactly **4 PHASES**.
 
 ### Phase 4: Deployment & Verification
 
-- **Mandatory Action:** Execute the standard deployment script with a descriptive commit message.
+- **Commit first:** Commit your changes with a descriptive Conventional Commit message. Do NOT use `deploy_verify.sh` — it runs `git add . && git commit && git push`, auto-committing and pushing the entire working tree.
+- **Deploy:** Run the git-free deploy script (rebuilds the image, recreates the container, polls health):
   ```bash
-  ./scripts/deploy/deploy_verify.sh "Descriptive message about the changes"
+  ./scripts/deploy/redeploy.sh
   ```
-- **Constraint:** Do NOT run individual docker/git commands manually. Use the script.
+- **Constraint:** Do NOT run individual docker/git commands manually. Never run `deploy_verify.sh`.
 
 ---
 
@@ -178,7 +179,7 @@ You are FORBIDDEN from marking a task as "Complete" until the following pipeline
   3. You MUST run `npm test` and confirm 100% pass rate.
   4. **Tenancy Check:** You MUST verify that `household_id` isolation still holds (User A cannot see User B's data).
 
-### B. The Frontend Gate (Vue/Vite)
+### B. The Frontend Gate (React/Vite)
 
 - **Trigger:** Any change to `web/src/components` or `web/src/pages`.
 - **Requirement:**
