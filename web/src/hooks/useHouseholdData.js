@@ -38,7 +38,7 @@ export function useHouseholdDates(api, householdId) {
     queryKey: ['households', householdId, 'dates'],
     queryFn: async () => {
       if (!householdId || !api) return [];
-      const res = await api.get(`/households/${householdId}/dates`);
+      const res = await api.get(`/households/${householdId}/calendar`);
       return Array.isArray(res.data) ? res.data : [];
     },
     enabled: !!api && !!householdId,
@@ -87,6 +87,11 @@ export function useShoppingList(api, householdId, weekStart) {
       return Array.isArray(res.data.items) ? res.data.items : [];
     },
     enabled: !!api && !!householdId && !!weekStart,
+    // Item 34: gentle near-real-time sync so edits made by other household
+    // members show up without a manual refresh. The endpoint is a cheap
+    // indexed DB read; mutations still invalidate immediately.
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -113,7 +118,7 @@ export function useMealPlans(api, householdId, start, end) {
     queryKey: ['households', householdId, 'meal-plans', start, end],
     queryFn: async () => {
       if (!householdId || !start || !end || !api) return [];
-      const res = await api.get(`/households/${householdId}/meal-plans?start=${start}&end=${end}`);
+      const res = await api.get(`/households/${householdId}/meals/plan?start=${start}&end=${end}`);
       return Array.isArray(res.data) ? res.data : [];
     },
     enabled: !!api && !!householdId && !!start && !!end,
@@ -159,6 +164,21 @@ export function useChoreStats(api, householdId) {
     queryFn: async () => {
       if (!householdId || !api) return [];
       const res = await api.get(`/households/${householdId}/chores/stats`);
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    enabled: !!api && !!householdId,
+  });
+}
+
+/**
+ * Hook to fetch per-member chore streaks (Item 17)
+ */
+export function useChoreStreaks(api, householdId) {
+  return useQuery({
+    queryKey: ['households', householdId, 'chores', 'stats', 'streaks'],
+    queryFn: async () => {
+      if (!householdId || !api) return [];
+      const res = await api.get(`/households/${householdId}/chores/stats/streaks`);
       return Array.isArray(res.data) ? res.data : [];
     },
     enabled: !!api && !!householdId,

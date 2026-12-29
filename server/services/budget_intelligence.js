@@ -17,17 +17,21 @@ async function getBudgetAdjustmentSuggestions(tenantDb, householdId) {
     if (!categories || categories.length === 0) return [];
 
     // 2. Fetch transaction spend for last 3 full months, grouped by category and month
+    // Expenses are stored as NEGATIVE amounts (CommandBar quick-add sends
+    // -parseFloat(...); finance_import treats amount > 0 as income). The old
+    // `amount > 0` filter summed income as "spending" and excluded every
+    // expense, so suggestions were computed from the wrong numbers.
     const spendSql = `
-      SELECT 
-        category, 
+      SELECT
+        category,
         strftime('%Y-%m', date) as month_key,
-        SUM(amount) as monthly_spend
+        SUM(-amount) as monthly_spend
       FROM transactions
-      WHERE household_id = ? 
+      WHERE household_id = ?
         AND deleted_at IS NULL
         AND date >= date('now', 'start of month', '-3 months')
         AND date < date('now', 'start of month')
-        AND amount > 0 -- Assuming expenses are positive here, need to verify
+        AND amount < 0
       GROUP BY category, month_key
     `;
     const historicalSpend = await dbAll(tenantDb, spendSql, [householdId]);
@@ -44,6 +48,12 @@ async function getBudgetAdjustmentSuggestions(tenantDb, householdId) {
 
     const suggestions = [];
 
+    // Round to whole pounds after applying a multiplier. Math.ceil alone is
+    // not FP-safe: Math.ceil(110 * 1.1) === 122 because 110 * 1.1 is
+    // 121.00000000000001 in IEEE754. Rounding to 2dp first kills the
+    // representation error so the suggestion matches its stated intent.
+    const ceilPounds = (value, multiplier) => Math.ceil(Number((value * multiplier).toFixed(2)));
+
     categories.forEach((cat) => {
       const avgData = categoryAverages[cat.name]; // Match by name
       if (!avgData || avgData.months.size === 0) return;
@@ -53,27 +63,29 @@ async function getBudgetAdjustmentSuggestions(tenantDb, householdId) {
 
       // Suggest decrease if average spend is < 70% of limit
       if (currentLimit > 50 && avgSpend < currentLimit * 0.7) {
+        const suggested = ceilPounds(avgSpend, 1.1); // 10% above average
         suggestions.push({
           type: 'budget_adjustment',
           categoryId: cat.id,
           categoryName: cat.name,
           currentLimit,
-          suggestedLimit: Math.ceil(avgSpend * 1.1), // Suggest 10% above average
+          suggestedLimit: suggested,
           reason: 'spending_low',
-          message: `You've consistently spent less than your limit for '${cat.name}'. Consider lowering it from £${currentLimit} to £${Math.ceil(avgSpend * 1.1)} to free up budget elsewhere.`,
+          message: `You've consistently spent less than your limit for '${cat.name}'. Consider lowering it from £${currentLimit} to £${suggested} to free up budget elsewhere.`,
         });
       }
 
       // Suggest increase if average spend is > 95% of limit
       if (currentLimit > 0 && avgSpend > currentLimit * 0.95) {
+        const suggested = ceilPounds(avgSpend, 1.2); // 20% buffer
         suggestions.push({
           type: 'budget_adjustment',
           categoryId: cat.id,
           categoryName: cat.name,
           currentLimit,
-          suggestedLimit: Math.ceil(avgSpend * 1.2), // Suggest 20% buffer
+          suggestedLimit: suggested,
           reason: 'spending_high',
-          message: `You're consistently hitting your limit for '${cat.name}'. Consider increasing it from £${currentLimit} to £${Math.ceil(avgSpend * 1.2)} to avoid overspending.`,
+          message: `You're consistently hitting your limit for '${cat.name}'. Consider increasing it from £${currentLimit} to £${suggested} to avoid overspending.`,
         });
       }
     });

@@ -25,6 +25,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useUI } from '../../context/UIContext';
+import { parseJsonArray } from '../../utils/safeJson';
 
 /**
  * DEVELOPER SETTINGS
@@ -61,6 +62,12 @@ export default function DeveloperSettings() {
       setNewKeyName('');
       showNotification('API Key generated', 'success');
     },
+    onError: (err) => {
+      showNotification(
+        'Failed to generate API key: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
+    },
   });
 
   const deleteKeyMutation = useMutation({
@@ -68,6 +75,12 @@ export default function DeveloperSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       showNotification('API Key revoked', 'success');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to revoke API key: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -78,6 +91,12 @@ export default function DeveloperSettings() {
       setWebhookUrl('');
       showNotification('Webhook registered', 'success');
     },
+    onError: (err) => {
+      showNotification(
+        'Failed to register webhook: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
+    },
   });
 
   const deleteWebhookMutation = useMutation({
@@ -85,6 +104,12 @@ export default function DeveloperSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'webhooks'] });
       showNotification('Webhook deleted', 'success');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to delete webhook: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -169,7 +194,11 @@ export default function DeveloperSettings() {
                   value={generatedKey}
                   sx={{ flexGrow: 1, fontFamily: 'monospace' }}
                   endDecorator={
-                    <IconButton size="sm" onClick={() => copyToClipboard(generatedKey)}>
+                    <IconButton
+                      size="sm"
+                      aria-label="Copy API key"
+                      onClick={() => copyToClipboard(generatedKey)}
+                    >
                       <ContentCopy />
                     </IconButton>
                   }
@@ -204,6 +233,7 @@ export default function DeveloperSettings() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${key.name}`}
                       onClick={() => deleteKeyMutation.mutate(key.id)}
                     >
                       <Delete />
@@ -279,7 +309,7 @@ export default function DeveloperSettings() {
                   </td>
                   <td>
                     <Stack direction="row" spacing={0.5}>
-                      {JSON.parse(hook.events || '[]').map((e) => (
+                      {parseJsonArray(hook.events).map((e) => (
                         <Chip key={e} size="sm" variant="soft">
                           {e}
                         </Chip>
@@ -291,6 +321,7 @@ export default function DeveloperSettings() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label="Delete webhook"
                       onClick={() => deleteWebhookMutation.mutate(hook.id)}
                     >
                       <Delete />

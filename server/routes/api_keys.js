@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
-const { apiKeys } = require('../db/schema');
+const { apiKeys, userHouseholds } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { authenticateToken } = require('../middleware/auth');
 const response = require('../utils/response');
@@ -39,6 +39,28 @@ router.post('/', async (req, res, next) => {
   if (!name) return res.status(400).json({ error: 'Name required' });
 
   try {
+    // SECURITY: A household-scoped key must belong to a household the requester
+    // actually has an active membership in. Otherwise a user could mint a key
+    // for an arbitrary household and gain access to it.
+    if (householdId) {
+      const [membership] = await req.ctx.db
+        .select({ id: userHouseholds.userId })
+        .from(userHouseholds)
+        .where(
+          and(
+            eq(userHouseholds.userId, req.user.id),
+            eq(userHouseholds.householdId, parseInt(householdId)),
+            eq(userHouseholds.isActive, true)
+          )
+        )
+        .limit(1);
+      if (!membership) {
+        return res
+          .status(403)
+          .json({ error: 'You do not have an active membership in that household' });
+      }
+    }
+
     const rawKey = `hs_${crypto.randomBytes(32).toString('hex')}`;
     const keyPrefix = rawKey.substring(0, 11); // hs_ + 8 chars
     const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');

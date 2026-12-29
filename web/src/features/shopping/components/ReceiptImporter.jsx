@@ -313,6 +313,7 @@ export default function ReceiptImporter({
                         <IconButton
                           size="sm"
                           color="danger"
+                          aria-label="Remove item"
                           onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
                         >
                           <Delete />

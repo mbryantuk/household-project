@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { Box, Typography, Stack, CircularProgress } from '@mui/joy';
-import { Analytics as AnalyticsIcon } from '@mui/icons-material';
+import { Box, Typography, Stack, CircularProgress, Button } from '@mui/joy';
+import { Analytics as AnalyticsIcon, Add } from '@mui/icons-material';
 import {
   BarChart,
   Bar,
@@ -15,6 +15,7 @@ import {
   Legend,
 } from 'recharts';
 import DashboardWidget from '../DashboardWidget';
+import WidgetErrorState from './WidgetErrorState';
 import { useWealthData, useBudgetStatusData } from '../../hooks/useFinanceData';
 
 const COLORS = [
@@ -26,8 +27,18 @@ const COLORS = [
 ];
 
 export default function AnalyticsWidget({ household, api }) {
-  const { data: wealthData, isLoading: loadingWealth } = useWealthData(api, household?.id);
-  const { data: budgetData, isLoading: loadingBudget } = useBudgetStatusData(api, household?.id);
+  const {
+    data: wealthData,
+    isLoading: loadingWealth,
+    isError: errorWealth,
+    error: wealthError,
+  } = useWealthData(api, household?.id);
+  const {
+    data: budgetData,
+    isLoading: loadingBudget,
+    isError: errorBudget,
+    error: budgetError,
+  } = useBudgetStatusData(api, household?.id);
 
   const chartData = useMemo(() => {
     if (!wealthData || !budgetData) return null;
@@ -104,13 +115,57 @@ export default function AnalyticsWidget({ household, api }) {
     );
   }
 
+  if (errorWealth || errorBudget) {
+    return (
+      <DashboardWidget title="Advanced Analytics" icon={AnalyticsIcon} color="primary">
+        <WidgetErrorState error={wealthError || budgetError} label="analytics data" />
+      </DashboardWidget>
+    );
+  }
+
   if (!chartData || (chartData.assetsPie.length === 0 && chartData.cashflowBar[0].Income === 0)) {
     return (
       <DashboardWidget title="Advanced Analytics" icon={AnalyticsIcon} color="primary">
-        <Typography level="body-sm" color="neutral" sx={{ textAlign: 'center', mt: 4 }}>
-          Not enough financial data to generate charts. Add assets, incomes, and expenses to see
-          your analytics.
-        </Typography>
+        <Stack
+          spacing={2}
+          sx={{
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100%',
+            textAlign: 'center',
+            px: 2,
+          }}
+        >
+          <Box
+            sx={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              bgcolor: 'background.level1',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <AnalyticsIcon sx={{ fontSize: 32, color: 'neutral.400' }} />
+          </Box>
+          <Typography level="title-md" sx={{ fontWeight: 600 }}>
+            No Analytics Yet
+          </Typography>
+          <Typography level="body-sm" color="neutral" sx={{ maxWidth: 300 }}>
+            Add your income, expenses, and assets to see beautiful charts and insights about your
+            household finances.
+          </Typography>
+          <Button
+            variant="soft"
+            color="primary"
+            startDecorator={<Add />}
+            onClick={() => (window.location.href = `/household/${household.id}/finance`)}
+            sx={{ mt: 1 }}
+          >
+            Add Financial Data
+          </Button>
+        </Stack>
       </DashboardWidget>
     );
   }

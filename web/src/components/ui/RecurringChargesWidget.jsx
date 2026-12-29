@@ -46,6 +46,7 @@ import { getEmojiColor } from '../../utils/colors';
 import EmojiPicker from '../EmojiPicker';
 import MetadataFormFields from './MetadataFormFields';
 import FinancialProfileSelector from './FinancialProfileSelector';
+import { parseJson } from '../../utils/safeJson';
 
 const formatCurrency = (val, currencyCode = 'GBP') => {
   const num = parseFloat(val) || 0;
@@ -317,13 +318,19 @@ export default function RecurringChargesWidget({
                 </td>
                 <td>
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
-                    <IconButton size="sm" variant="plain" onClick={() => handleEdit(c)}>
+                    <IconButton
+                      size="sm"
+                      variant="plain"
+                      onClick={() => handleEdit(c)}
+                      aria-label={`Edit ${c.name}`}
+                    >
                       <Edit fontSize="small" />
                     </IconButton>
                     <IconButton
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${c.name}`}
                       onClick={() =>
                         confirmAction('Delete?', 'Are you sure?', () =>
                           api
@@ -357,6 +364,8 @@ export default function RecurringChargesWidget({
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(formData.emoji),
@@ -364,6 +373,12 @@ export default function RecurringChargesWidget({
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPickerOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPickerOpen(true);
+                  }
+                }}
               >
                 {formData.emoji}
               </Avatar>
@@ -380,6 +395,7 @@ export default function RecurringChargesWidget({
                   borderColor: 'background.surface',
                 }}
                 onClick={() => setEmojiPickerOpen(true)}
+                aria-label="Edit emoji"
               >
                 <Edit sx={{ fontSize: '0.8rem' }} />
               </IconButton>
@@ -491,9 +507,7 @@ export default function RecurringChargesWidget({
                 categoryId={formData.category_id}
                 metadata={formData.metadata}
                 onChange={(newMeta) => setFormData((prev) => ({ ...prev, metadata: newMeta }))}
-                customSchema={
-                  household?.metadata_schema ? JSON.parse(household.metadata_schema) : null
-                }
+                customSchema={parseJson(household?.metadataSchema, null)}
               />
 
               <Button size="lg" onClick={handleSave} variant="solid" sx={{ mt: 2 }}>

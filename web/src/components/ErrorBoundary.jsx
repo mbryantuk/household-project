@@ -17,16 +17,10 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
+    // console.error already captures the error (with stack) and errorInfo
+    // (with componentStack), so no extra debug logging is needed here.
     console.error('Widget Crash Detected:', error, errorInfo);
     this.setState({ errorInfo });
-
-    // Log more details to the console for easier tracing in Playwright
-    if (error && error.stack) {
-      console.log('[DEBUG] Error Stack:', error.stack);
-    }
-    if (errorInfo && errorInfo.componentStack) {
-      console.log('[DEBUG] Component Stack:', errorInfo.componentStack);
-    }
   }
 
   render() {
@@ -96,7 +90,6 @@ export default class ErrorBoundary extends React.Component {
                   stack: this.state.error?.stack,
                   componentStack: this.state.errorInfo?.componentStack,
                 });
-                alert('Debug info printed to console.');
               }}
             >
               Log Trace

@@ -15,11 +15,16 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 reportWebVitals();
 
-// Item 159: Unregister Service Worker during remediation to avoid cache issues
+// Register Service Worker for PWA functionality
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (let registration of registrations) {
-      registration.unregister();
-    }
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => {
+        console.log('✅ Service Worker registered:', registration.scope);
+      })
+      .catch((error) => {
+        console.error('❌ Service Worker registration failed:', error);
+      });
   });
 }

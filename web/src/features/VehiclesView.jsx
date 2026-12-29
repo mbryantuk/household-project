@@ -1,7 +1,7 @@
 import { useMemo, useEffect } from 'react';
 import { useOutletContext, useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Box, Typography, Sheet, Grid, Button, Chip, Alert, Input } from '@mui/joy';
-import { Build, Warning, Speed, History } from '@mui/icons-material';
+import { Box, Typography, Sheet, Grid, Button, Chip, Alert, Input, Stack } from '@mui/joy';
+import { Build, Warning, Speed, History, DirectionsCar, Add } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import GenericObjectView from '../components/objects/GenericObjectView';
 import MileageLogTab from '../components/objects/MileageLogTab';
@@ -201,9 +201,42 @@ export default function VehiclesView() {
         </Box>
 
         {Object.keys(groupedVehicles).length === 0 && (
-          <Typography level="body-lg" textAlign="center" sx={{ mt: 5, color: 'neutral.500' }}>
-            No vehicles found.
-          </Typography>
+          <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+            <Box
+              sx={{
+                width: 80,
+                height: 80,
+                borderRadius: '50%',
+                bgcolor: 'background.level1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <DirectionsCar sx={{ fontSize: 40, color: 'neutral.400' }} />
+            </Box>
+            <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+              No Vehicles Added
+            </Typography>
+            <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+              Track your household vehicles to monitor maintenance, MOT due dates, fuel costs, and
+              mileage.
+            </Typography>
+            {isAdmin && (
+              <Button
+                variant="soft"
+                color="primary"
+                startDecorator={<Add />}
+                onClick={() => navigate('new')}
+                sx={{ mt: 1 }}
+              >
+                Add Your First Vehicle
+              </Button>
+            )}
+            <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+              💡 Tip: Add your vehicle's MOT and tax due dates to receive automatic reminders.
+            </Typography>
+          </Stack>
         )}
 
         {Object.entries(groupedVehicles).map(([type, groupVehicles]) => (
@@ -221,6 +254,8 @@ export default function VehiclesView() {
                   <Grid xs={12} sm={6} md={4} key={v.id}>
                     <Sheet
                       variant="outlined"
+                      role="button"
+                      tabIndex={0}
                       sx={{
                         p: 2,
                         borderRadius: 'md',
@@ -232,6 +267,12 @@ export default function VehiclesView() {
                         '&:hover': { bgcolor: 'background.level1', boxShadow: 'sm' },
                       }}
                       onClick={() => navigate(String(v.id))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(String(v.id));
+                        }
+                      }}
                     >
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                         <Box sx={{ fontSize: '2.5rem' }}>{v.emoji || '🚗'}</Box>

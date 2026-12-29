@@ -24,8 +24,9 @@ export default function PeopleView() {
 
   const enabledModules = useMemo(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];

@@ -138,6 +138,48 @@ export default function CouncilView() {
       </Box>
 
       <Grid container spacing={3}>
+        {accounts.length === 0 && (
+          <Grid xs={12}>
+            <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+              <Box
+                sx={{
+                  width: 80,
+                  height: 80,
+                  borderRadius: '50%',
+                  bgcolor: 'background.level1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <AccountBalance sx={{ fontSize: 40, color: 'neutral.400' }} />
+              </Box>
+              <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                No Council Tax Accounts
+              </Typography>
+              <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                Track your local authority council tax accounts, bands, and payment schedules.
+              </Typography>
+              {isAdmin && (
+                <Button
+                  variant="soft"
+                  color="primary"
+                  startDecorator={<Add />}
+                  onClick={() => {
+                    setEditAccount({});
+                    setIsNew(true);
+                  }}
+                  sx={{ mt: 1 }}
+                >
+                  Add Your First Account
+                </Button>
+              )}
+              <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                💡 Tip: Add your payment schedule to keep track of monthly or annual installments.
+              </Typography>
+            </Stack>
+          </Grid>
+        )}
         {accounts.map((a) => (
           <Grid xs={12} sm={6} md={4} key={a.id}>
             <Card
@@ -173,6 +215,7 @@ export default function CouncilView() {
                     <IconButton
                       size="sm"
                       variant="plain"
+                      aria-label={`Edit ${a.authority_name}`}
                       onClick={() => {
                         setEditAccount(a);
                         setIsNew(false);
@@ -184,6 +227,7 @@ export default function CouncilView() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${a.authority_name}`}
                       onClick={() => handleDelete(a.id)}
                     >
                       <Delete />

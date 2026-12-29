@@ -2,6 +2,21 @@ const { dbAll } = require('../db');
 const logger = require('../utils/logger');
 const { addMonths, format } = require('date-fns');
 
+// Normalize a recurring amount to its monthly equivalent based on frequency.
+// 'one_off' (and any unknown frequency) is not a recurring monthly amount, so
+// it contributes 0 to the monthly income/expense totals.
+const MONTHLY_FACTOR = {
+  weekly: 52 / 12,
+  monthly: 1,
+  quarterly: 1 / 3,
+  yearly: 1 / 12,
+};
+const toMonthly = (amount, frequency) => {
+  const factor = MONTHLY_FACTOR[frequency];
+  if (factor === undefined) return 0;
+  return (parseFloat(amount) || 0) * factor;
+};
+
 /**
  * Item 264: Net Worth Projection
  * Calculates current net worth and projects it 12 months into the future.
@@ -55,7 +70,7 @@ async function getNetWorthProjection(tenantDb, householdId, profileId) {
         ),
         dbAll(
           tenantDb,
-          `SELECT amount, metadata, category_id FROM recurring_costs WHERE household_id = ? AND deleted_at IS NULL ${profileSql}`,
+          `SELECT amount, frequency, metadata, category_id FROM recurring_costs WHERE household_id = ? AND deleted_at IS NULL ${profileSql}`,
           params
         ),
       ]);
@@ -77,7 +92,18 @@ async function getNetWorthProjection(tenantDb, householdId, profileId) {
     let otherDebt = 0;
     rawRecurring.forEach((r) => {
       if (['loan', 'mortgage', 'vehicle_finance'].includes(r.category_id)) {
-        const meta = r.metadata ? JSON.parse(r.metadata) : {};
+        // Guard against malformed or "null" metadata. An unguarded JSON.parse
+        // here would throw, and the function-level catch returns null — silently
+        // wiping the ENTIRE projection over one bad row. Tolerate the bad row
+        // (contributes 0 to otherDebt) so the projection still computes, matching
+        // decryptData's tolerance-on-read and the debt-strategy guard.
+        let meta;
+        try {
+          meta = r.metadata ? JSON.parse(r.metadata) : {};
+        } catch (e) {
+          meta = {};
+        }
+        if (!meta || typeof meta !== 'object') meta = {};
         otherDebt += parseFloat(meta.remaining_balance) || 0;
       }
     });
@@ -87,15 +113,16 @@ async function getNetWorthProjection(tenantDb, householdId, profileId) {
     // 2. Estimate Monthly Inflow/Outflow
     const income = await dbAll(
       tenantDb,
-      `SELECT amount FROM finance_income WHERE household_id = ? AND deleted_at IS NULL AND is_active = 1 ${profileSql}`,
+      `SELECT amount, frequency FROM finance_income WHERE household_id = ? AND deleted_at IS NULL AND is_active = 1 ${profileSql}`,
       params
     );
-    const monthlyIncome = income.reduce((sum, i) => sum + (i.amount || 0), 0);
+    const monthlyIncome = income.reduce((sum, i) => sum + toMonthly(i.amount, i.frequency), 0);
 
-    // Monthly Recurring Costs (Expenses)
+    // Monthly Recurring Costs (Expenses) — normalized to a monthly basis so a
+    // yearly/quarterly/weekly cost isn't counted as if it recurred every month.
     const monthlyExpenses = rawRecurring
       .filter((r) => !['loan', 'mortgage', 'vehicle_finance'].includes(r.category_id))
-      .reduce((sum, r) => sum + (r.amount || 0), 0);
+      .reduce((sum, r) => sum + toMonthly(r.amount, r.frequency), 0);
 
     // Estimated monthly growth (Income - Expenses - assumed 10% misc spend)
     const estimatedMonthlyGrowth = monthlyIncome - monthlyExpenses - monthlyIncome * 0.1;

@@ -119,6 +119,7 @@ const WidgetWrapper = ({
           variant={isOpen ? 'solid' : 'plain'}
           color={isOpen ? color : 'neutral'}
           onClick={() => toggleWidget(id)}
+          aria-label={label}
           sx={{ height: 44, width: 44, borderRadius: 0, transition: 'all 0.2s' }}
         >
           {renderIcon()}
@@ -128,20 +129,12 @@ const WidgetWrapper = ({
   );
 };
 
-export default function UtilityBar() {
+export default function UtilityBar({ onUpdateProfile }) {
   const { mode, systemMode } = useColorScheme();
   const isDark = mode === 'dark' || (mode === 'system' && systemMode === 'dark');
 
-  const {
-    user,
-    api,
-    dates,
-    onDateAdded,
-    onUpdateProfile,
-    statusBarData,
-    activeHouseholdId,
-    household,
-  } = useHousehold();
+  const { user, api, dates, onDateAdded, statusBarData, activeHouseholdId, household } =
+    useHousehold();
   const scrollRef = useRef(null);
   const [activeWidget, setActiveWidget] = useState(null);
   const [poppedOut, setPoppedOut] = useState({});

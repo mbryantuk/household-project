@@ -95,9 +95,17 @@ UTILITY_TYPES.forEach((type) => {
         const cols = await dbAll(req.tenantDb, `PRAGMA table_info(${table})`, []);
         const validColumns = cols.map((c) => c.name);
 
+        const SERVER_MANAGED = [
+          'id',
+          'household_id',
+          'version',
+          'created_at',
+          'updated_at',
+          'deleted_at',
+        ];
         const updates = {};
         Object.keys(req.body).forEach((key) => {
-          if (validColumns.includes(key) && !['id', 'household_id', 'version'].includes(key)) {
+          if (validColumns.includes(key) && !SERVER_MANAGED.includes(key)) {
             updates[key] = req.body[key];
           }
         });
@@ -105,13 +113,31 @@ UTILITY_TYPES.forEach((type) => {
         if (Object.keys(updates).length === 0) throw new AppError('Nothing to update', 400);
 
         const fields = Object.keys(updates).map((k) => `${k} = ?`);
-        const result = await dbRun(
-          req.tenantDb,
-          `UPDATE ${table} SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`,
-          [...Object.values(updates), req.params.id, req.hhId]
-        );
+        let sql = `UPDATE ${table} SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`;
+        const queryParams = [...Object.values(updates), req.params.id, req.hhId];
 
-        if (result.changes === 0) throw new NotFoundError('Account not found');
+        // Optimistic locking: if client sends x-version, check it matches
+        const clientVersion = req.headers['x-version']
+          ? parseInt(req.headers['x-version'], 10)
+          : null;
+        if (clientVersion !== null && !isNaN(clientVersion)) {
+          sql += ` AND version = ?`;
+          queryParams.push(clientVersion);
+        }
+
+        const result = await dbRun(req.tenantDb, sql, queryParams);
+        if (result.changes === 0) {
+          const existing = await dbGet(
+            req.tenantDb,
+            `SELECT version FROM ${table} WHERE id = ? AND household_id = ? AND deleted_at IS NULL`,
+            [req.params.id, req.hhId]
+          );
+          if (!existing) throw new NotFoundError('Account not found');
+          if (clientVersion !== null && existing.version !== clientVersion) {
+            throw new AppError('Version conflict: resource was modified by another user', 409);
+          }
+          throw new NotFoundError('Account not found');
+        }
 
         await auditLog(
           req.hhId,
@@ -206,7 +232,19 @@ router.post(
           notes,
         ]
       );
-      response.success(res, { id: newId, ...req.body }, null, 201);
+      response.success(
+        res,
+        {
+          id: newId,
+          account_id: req.body.account_id,
+          reading_date: req.body.reading_date,
+          value,
+          unit,
+          notes,
+        },
+        null,
+        201
+      );
     } catch (err) {
       next(err);
     }

@@ -52,6 +52,7 @@ export default function CalendarWidget({ dates = [] }) {
             size="sm"
             variant="plain"
             onClick={() => setCurrentDate(new Date(year, month - 1, 1))}
+            aria-label="Previous month"
           >
             <ChevronLeft fontSize="small" />
           </IconButton>
@@ -59,6 +60,7 @@ export default function CalendarWidget({ dates = [] }) {
             size="sm"
             variant="plain"
             onClick={() => setCurrentDate(new Date(year, month + 1, 1))}
+            aria-label="Next month"
           >
             <ChevronRight fontSize="small" />
           </IconButton>
@@ -91,6 +93,11 @@ export default function CalendarWidget({ dates = [] }) {
               variant={isSelected ? 'solid' : 'plain'}
               color={isSelected ? 'primary' : 'neutral'}
               onClick={() => setSelectedDate(d.date)}
+              aria-label={`Select ${d.date.toLocaleDateString('en-GB', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}`}
               sx={{
                 opacity: d.isCurrentMonth ? 1 : 0.3,
                 minHeight: 28,

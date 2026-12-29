@@ -60,7 +60,11 @@ export default function CalculatorContent({ onClose }) {
           <Typography level="h3" noWrap>
             {result || '0'}
           </Typography>
-          <IconButton size="sm" onClick={() => navigator.clipboard.writeText(result || input)}>
+          <IconButton
+            size="sm"
+            onClick={() => navigator.clipboard.writeText(result || input)}
+            aria-label="Copy result"
+          >
             <ContentCopy fontSize="inherit" />
           </IconButton>
         </Box>
@@ -70,7 +74,13 @@ export default function CalculatorContent({ onClose }) {
         sx={{ p: 1, flexGrow: 1, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1 }}
       >
         {['C', 'DEL', '/', '*'].map((btn) => (
-          <Button key={btn} variant="outlined" color="neutral" onClick={() => handleAction(btn)}>
+          <Button
+            key={btn}
+            variant="outlined"
+            color="neutral"
+            onClick={() => handleAction(btn)}
+            aria-label={btn === 'DEL' ? 'Delete' : btn}
+          >
             {btn === 'DEL' ? <Backspace fontSize="small" /> : btn}
           </Button>
         ))}

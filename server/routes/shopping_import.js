@@ -8,7 +8,8 @@ const path = require('path');
 const Tesseract = require('tesseract.js');
 const pdf = require('pdf-parse');
 
-const upload = multer({ dest: '/tmp/' });
+// Cap upload size to prevent disk-exhaustion DoS via /tmp
+const upload = multer({ dest: '/tmp/', limits: { fileSize: 10 * 1024 * 1024 } });
 
 /**
  * POST /households/:id/shopping-list/analyze-receipt

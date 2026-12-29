@@ -20,8 +20,10 @@ import {
 } from '@mui/joy';
 import { Add, Remove } from '@mui/icons-material';
 import AppSelect from '../ui/AppSelect';
+import { useUI } from '../../context/UIContext';
 
 export default function SavingsContent({ api, householdId }) {
+  const { showNotification } = useUI();
   const [savings, setSavings] = useState([]);
   const [pots, setPots] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,7 +82,7 @@ export default function SavingsContent({ api, householdId }) {
       fetchData();
       setAdjustItem(null);
     } catch {
-      alert('Failed to update balance');
+      showNotification('Failed to update balance', 'danger');
     }
   };
 

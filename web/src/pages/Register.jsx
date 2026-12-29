@@ -35,7 +35,10 @@ export default function Register() {
   const [error, setError] = useState('');
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
 
-  const API_URL = window.location.origin;
+  // Server mounts auth routes under /api/auth (server/App.js); the bare
+  // /auth/register 404'd, so every registration failed with the generic
+  // "Registration failed" error. Sibling pre-auth pages all use /api/auth/*.
+  const API_URL = `${window.location.origin}/api`;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -72,10 +75,14 @@ export default function Register() {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        // App.jsx locks html/body/#root to overflow:hidden (app-shell design),
+        // so this page must be its own scroll container or tall mobile content
+        // is clipped with no way to scroll. margin:auto on the Sheet (instead
+        // of flex centering) keeps it centered when it fits and top-aligned +
+        // scrollable when it doesn't — flex centering would clip the top.
+        height: '100dvh',
+        overflowY: 'auto',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         bgcolor: 'background.body',
         p: 2,
         backgroundImage:
@@ -88,6 +95,7 @@ export default function Register() {
           p: 4,
           width: '100%',
           maxWidth: 500,
+          margin: 'auto',
           borderRadius: 'xl',
           textAlign: 'center',
           boxShadow: 'xl',
@@ -113,6 +121,9 @@ export default function Register() {
               <Box sx={{ position: 'relative' }}>
                 <Avatar
                   size="lg"
+                  role="button"
+                  aria-label="Change avatar"
+                  tabIndex={0}
                   sx={{
                     '--Avatar-size': '100px',
                     fontSize: '2.5rem',
@@ -121,6 +132,12 @@ export default function Register() {
                     transition: 'transform 0.2s',
                   }}
                   onClick={() => setEmojiPickerOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setEmojiPickerOpen(true);
+                    }
+                  }}
                 >
                   {formData.avatar}
                 </Avatar>
@@ -128,6 +145,7 @@ export default function Register() {
                   size="sm"
                   variant="solid"
                   color="primary"
+                  aria-label="Change avatar"
                   sx={{
                     position: 'absolute',
                     bottom: 0,
@@ -142,8 +160,11 @@ export default function Register() {
               </Box>
             </Box>
 
-            <Stack direction="row" spacing={2}>
-              <FormControl required sx={{ flex: 1 }}>
+            {/* Stack on narrow screens: side-by-side inputs overflow phones
+                (flex items default to min-width:auto and can't shrink below
+                the input's intrinsic width), pushing Last Name off-page. */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <FormControl required sx={{ flex: 1, minWidth: 0 }}>
                 <FormLabel>First Name</FormLabel>
                 <Input
                   name="firstName"
@@ -152,7 +173,7 @@ export default function Register() {
                   autoFocus
                 />
               </FormControl>
-              <FormControl required sx={{ flex: 1 }}>
+              <FormControl required sx={{ flex: 1, minWidth: 0 }}>
                 <FormLabel>Last Name</FormLabel>
                 <Input name="lastName" value={formData.lastName} onChange={handleChange} />
               </FormControl>

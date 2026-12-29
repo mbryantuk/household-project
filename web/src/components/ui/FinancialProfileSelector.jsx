@@ -29,7 +29,7 @@ export default function FinancialProfileSelector({
   required = false,
   label = 'Financial Profile',
 }) {
-  const { api, id: householdId, isDark } = useOutletContext();
+  const { api, id: householdId, isDark, showNotification } = useOutletContext();
   const [internalProfiles, setInternalProfiles] = useState([]);
   const [loading, setLoading] = useState(!externalProfiles);
 
@@ -86,7 +86,7 @@ export default function FinancialProfileSelector({
       setEmoji('💰');
     } catch (err) {
       console.error('Failed to create profile', err);
-      alert('Failed to create profile');
+      showNotification('Failed to create profile', 'danger');
     }
   };
 
@@ -119,7 +119,11 @@ export default function FinancialProfileSelector({
             </Option>
           ))}
         </Select>
-        <IconButton variant="outlined" onClick={() => setOpenCreate(true)}>
+        <IconButton
+          variant="outlined"
+          onClick={() => setOpenCreate(true)}
+          aria-label="Create profile"
+        >
           <Add />
         </IconButton>
       </Box>
@@ -133,6 +137,7 @@ export default function FinancialProfileSelector({
                 <IconButton
                   onClick={() => setShowEmojiPicker(true)}
                   variant="outlined"
+                  aria-label="Choose profile emoji"
                   sx={{
                     width: 48,
                     height: 48,

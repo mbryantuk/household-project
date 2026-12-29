@@ -15,8 +15,10 @@ import {
 } from '@mui/joy';
 import { Add, Remove } from '@mui/icons-material';
 import AppSelect from '../ui/AppSelect';
+import { useUI } from '../../context/UIContext';
 
 export default function PensionsContent({ api, householdId }) {
+  const { showNotification } = useUI();
   const [pensions, setPensions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [adjustItem, setAdjustItem] = useState(null); // { item, type: 'add' | 'remove' }
@@ -63,7 +65,7 @@ export default function PensionsContent({ api, householdId }) {
       fetchData();
       setAdjustItem(null);
     } catch {
-      alert('Failed to update value');
+      showNotification('Failed to update value', 'danger');
     }
   };
 

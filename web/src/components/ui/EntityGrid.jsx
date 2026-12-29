@@ -65,6 +65,8 @@ export default function EntityGrid({ sections, renderItem, onSelect }) {
                 <Card
                   variant="outlined"
                   orientation="vertical"
+                  role="button"
+                  tabIndex={0}
                   sx={{
                     p: 0,
                     cursor: 'pointer',
@@ -83,6 +85,12 @@ export default function EntityGrid({ sections, renderItem, onSelect }) {
                     },
                   }}
                   onClick={() => onSelect(item)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(item);
+                    }
+                  }}
                 >
                   <AspectRatio ratio="1" sx={{ width: '100%' }}>
                     <Box
@@ -114,6 +122,8 @@ export default function EntityGrid({ sections, renderItem, onSelect }) {
                 <Card
                   variant="dashed"
                   orientation="vertical"
+                  role="button"
+                  tabIndex={0}
                   sx={{
                     p: 0,
                     cursor: 'pointer',
@@ -126,6 +136,12 @@ export default function EntityGrid({ sections, renderItem, onSelect }) {
                     },
                   }}
                   onClick={section.onAdd}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      section.onAdd();
+                    }
+                  }}
                 >
                   <AspectRatio ratio="1" sx={{ width: '100%' }}>
                     <Box
@@ -142,6 +158,7 @@ export default function EntityGrid({ sections, renderItem, onSelect }) {
                         variant="solid"
                         color="primary"
                         sx={{ borderRadius: '50%' }}
+                        aria-label="Add item"
                       >
                         <Add />
                       </IconButton>

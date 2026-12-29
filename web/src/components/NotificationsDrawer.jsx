@@ -23,11 +23,14 @@ import {
 } from '@mui/icons-material';
 import { useHousehold } from '../context/HouseholdContext';
 import { useNavigate } from 'react-router-dom';
+import { useColorScheme } from '@mui/joy';
 
 export default function NotificationsDrawer({ open, onClose }) {
   const { api, household } = useHousehold();
   const [notifications, setNotifications] = useState({ urgent: [], upcoming: [], info: [] });
   const navigate = useNavigate();
+  const { mode } = useColorScheme();
+  const isDark = mode === 'dark';
 
   const fetchNotifications = useCallback(() => {
     if (household?.id) {
@@ -46,10 +49,15 @@ export default function NotificationsDrawer({ open, onClose }) {
 
   const handleItemClick = (n) => {
     onClose();
-    // Mark as read
-    api.post(`/households/${household.id}/notifications/${n.id}/read`).then(() => {
-      fetchNotifications();
-    });
+    // Mark as read (best-effort; navigation proceeds regardless)
+    api
+      .post(`/households/${household.id}/notifications/${n.id}/read`)
+      .then(() => {
+        fetchNotifications();
+      })
+      .catch(() => {
+        /* best-effort */
+      });
 
     if (n.type === 'chore') navigate(`../chores`);
     if (n.type === 'bill') navigate(`../finance`);
@@ -85,10 +93,21 @@ export default function NotificationsDrawer({ open, onClose }) {
           {title}
         </Typography>
         <List sx={{ '--ListItem-radius': '8px', px: 1 }}>
-          {items.map((n, i) => (
-            <ListItem key={i}>
+          {items.map((n) => (
+            <ListItem key={n.id}>
               <ListItemDecorator sx={{ fontSize: '1.5rem' }}>{n.emoji}</ListItemDecorator>
-              <ListItemContent sx={{ cursor: 'pointer' }} onClick={() => handleItemClick(n)}>
+              <ListItemContent
+                role="button"
+                tabIndex={0}
+                sx={{ cursor: 'pointer' }}
+                onClick={() => handleItemClick(n)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleItemClick(n);
+                  }
+                }}
+              >
                 <Typography level="title-sm">{n.title}</Typography>
                 <Typography level="body-xs">
                   {n.message} {n.created_at && `• ${new Date(n.created_at).toLocaleDateString()}`}
@@ -119,7 +138,7 @@ export default function NotificationsDrawer({ open, onClose }) {
       slotProps={{
         content: {
           sx: {
-            bgcolor: 'rgba(255, 255, 255, 0.8)',
+            bgcolor: isDark ? 'rgba(20, 20, 20, 0.8)' : 'rgba(255, 255, 255, 0.8)',
             backdropFilter: 'blur(20px)',
             boxShadow: 'lg',
             p: 0,
@@ -148,7 +167,7 @@ export default function NotificationsDrawer({ open, onClose }) {
               </Chip>
             )}
           </Typography>
-          <IconButton variant="plain" color="neutral" onClick={onClose}>
+          <IconButton variant="plain" color="neutral" onClick={onClose} aria-label="Close">
             <Close />
           </IconButton>
         </Box>

@@ -16,11 +16,12 @@ export function useRealtime(householdId) {
     });
 
     socket.on('DATA_UPDATED', (data) => {
-      console.log('⚡ [REALTIME] Data updated:', data);
-
-      // Smart Cache Invalidation
+      // Smart Cache Invalidation - match the query key structure used in the app
       if (data.entityType) {
-        queryClient.invalidateQueries({ queryKey: [data.entityType] });
+        // Invalidate queries like ['households', householdId, entityType]
+        queryClient.invalidateQueries({
+          queryKey: ['households', householdId, data.entityType],
+        });
       }
 
       // Always refresh global household stats/summary

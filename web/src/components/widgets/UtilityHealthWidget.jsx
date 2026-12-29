@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Box, Typography, Stack, Avatar, Chip, LinearProgress, Divider } from '@mui/joy';
 import { Bolt, WaterDrop, DeleteSweep, AccountBalance, ErrorOutline } from '@mui/icons-material';
 import DashboardWidget from '../DashboardWidget';
+import WidgetErrorState from './WidgetErrorState';
 import { useQuery } from '@tanstack/react-query';
 
 /**
@@ -9,28 +10,48 @@ import { useQuery } from '@tanstack/react-query';
  * Item 216: Displays overview of household utility accounts and renewals.
  */
 export default function UtilityHealthWidget({ api, householdId, currency = '£' }) {
-  const { data: energy = [], isLoading: energyLoading } = useQuery({
+  const {
+    data: energy = [],
+    isLoading: energyLoading,
+    isError: energyError,
+    error: energyErr,
+  } = useQuery({
     queryKey: ['households', householdId, 'utilities', 'energy'],
     queryFn: () =>
       api.get(`/households/${householdId}/utilities/energy`).then((res) => res.data || []),
     enabled: !!householdId,
   });
 
-  const { data: water = [], isLoading: waterLoading } = useQuery({
+  const {
+    data: water = [],
+    isLoading: waterLoading,
+    isError: waterError,
+    error: waterErr,
+  } = useQuery({
     queryKey: ['households', householdId, 'utilities', 'water'],
     queryFn: () =>
       api.get(`/households/${householdId}/utilities/water`).then((res) => res.data || []),
     enabled: !!householdId,
   });
 
-  const { data: waste = [], isLoading: wasteLoading } = useQuery({
+  const {
+    data: waste = [],
+    isLoading: wasteLoading,
+    isError: wasteError,
+    error: wasteErr,
+  } = useQuery({
     queryKey: ['households', householdId, 'utilities', 'waste'],
     queryFn: () =>
       api.get(`/households/${householdId}/utilities/waste`).then((res) => res.data || []),
     enabled: !!householdId,
   });
 
-  const { data: council = [], isLoading: councilLoading } = useQuery({
+  const {
+    data: council = [],
+    isLoading: councilLoading,
+    isError: councilError,
+    error: councilErr,
+  } = useQuery({
     queryKey: ['households', householdId, 'utilities', 'council'],
     queryFn: () =>
       api.get(`/households/${householdId}/utilities/council`).then((res) => res.data || []),
@@ -38,6 +59,8 @@ export default function UtilityHealthWidget({ api, householdId, currency = '£' 
   });
 
   const loading = energyLoading || waterLoading || wasteLoading || councilLoading;
+  const anyError = energyError || waterError || wasteError || councilError;
+  const firstError = energyErr || waterErr || wasteErr || councilErr;
 
   const stats = useMemo(() => {
     const all = [...energy, ...water, ...waste, ...council];
@@ -54,6 +77,13 @@ export default function UtilityHealthWidget({ api, householdId, currency = '£' 
 
     return { monthlyTotal, expiringSoon };
   }, [energy, water, waste, council]);
+
+  if (anyError && !loading)
+    return (
+      <DashboardWidget title="Utility Health" icon={Bolt} color="primary">
+        <WidgetErrorState error={firstError} label="utility data" />
+      </DashboardWidget>
+    );
 
   return (
     <DashboardWidget title="Utility Health" icon={Bolt} color="primary" loading={loading}>

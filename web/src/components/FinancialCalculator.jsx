@@ -79,11 +79,11 @@ export default function FinancialCalculator({
           Finance Calc
         </Typography>
         {!isPopout && (
-          <IconButton size="sm" variant="plain" onClick={onPopout}>
+          <IconButton size="sm" variant="plain" onClick={onPopout} aria-label="Pop out">
             <OpenInNew fontSize="inherit" />
           </IconButton>
         )}
-        <IconButton size="sm" variant="plain" onClick={onClose} sx={{ ml: 1 }}>
+        <IconButton size="sm" variant="plain" onClick={onClose} aria-label="Close" sx={{ ml: 1 }}>
           <Close fontSize="small" />
         </IconButton>
       </Box>

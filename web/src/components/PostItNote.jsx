@@ -25,14 +25,14 @@ export default function PostItNote({
   isPopout = false,
   isDocked = false,
 }) {
+  // Backend field is stickyNote (camelCase); tolerate legacy sticky_note reads.
+  const stickyRaw = user?.stickyNote ?? user?.sticky_note;
   const [notes, setNotes] = useState(() => {
     try {
-      const parsed = JSON.parse(user?.sticky_note);
-      return Array.isArray(parsed)
-        ? parsed
-        : [{ id: 1, text: user?.sticky_note || '', done: false }];
+      const parsed = JSON.parse(stickyRaw);
+      return Array.isArray(parsed) ? parsed : [{ id: 1, text: stickyRaw || '', done: false }];
     } catch {
-      return [{ id: 1, text: user?.sticky_note || '', done: false }];
+      return [{ id: 1, text: stickyRaw || '', done: false }];
     }
   });
 
@@ -46,21 +46,24 @@ export default function PostItNote({
   useEffect(() => {
     const timer = setTimeout(() => {
       const json = JSON.stringify(notes);
-      if (json !== user?.sticky_note) onUpdateProfile({ sticky_note: json });
+      if (json !== stickyRaw) onUpdateProfile({ stickyNote: json });
     }, 1000);
     return () => clearTimeout(timer);
-  }, [notes, onUpdateProfile, user?.sticky_note]);
+  }, [notes, onUpdateProfile, stickyRaw]);
 
   useEffect(() => {
     try {
-      const parsed = JSON.parse(user?.sticky_note);
+      const parsed = JSON.parse(stickyRaw);
       if (Array.isArray(parsed) && JSON.stringify(parsed) !== JSON.stringify(notes)) {
         Promise.resolve().then(() => setNotes(parsed));
       }
     } catch {
       /* Ignore parse errors */
     }
-  }, [user?.sticky_note, notes]);
+    // Only re-sync when the stored note changes; `notes` in deps would revert a
+    // save that lands while the user is mid-typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stickyRaw]);
 
   const onMouseDown = (e) => {
     if (isPopout || isDocked) return;
@@ -138,7 +141,13 @@ export default function PostItNote({
           <DragIndicator fontSize="small" sx={{ mr: 1, color: 'neutral.900', opacity: 0.5 }} />
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexGrow: 1 }}>
-          <IconButton size="sm" variant="plain" onClick={handleAdd} sx={{ color: 'neutral.900' }}>
+          <IconButton
+            size="sm"
+            variant="plain"
+            onClick={handleAdd}
+            aria-label="Add note"
+            sx={{ color: 'neutral.900' }}
+          >
             <Add />
           </IconButton>
           <Typography level="title-sm" sx={{ color: 'neutral.900' }}>
@@ -151,17 +160,30 @@ export default function PostItNote({
               size="sm"
               variant="plain"
               onClick={() => setActiveNoteId(null)}
+              aria-label="Back to notes"
               sx={{ color: 'neutral.900' }}
             >
               <Minimize fontSize="small" />
             </IconButton>
           )}
           {!isPopout && (
-            <IconButton size="sm" variant="plain" onClick={onPopout} sx={{ color: 'neutral.900' }}>
+            <IconButton
+              size="sm"
+              variant="plain"
+              onClick={onPopout}
+              aria-label="Pop out"
+              sx={{ color: 'neutral.900' }}
+            >
               <OpenInNew fontSize="small" />
             </IconButton>
           )}
-          <IconButton size="sm" variant="plain" onClick={onClose} sx={{ color: 'neutral.900' }}>
+          <IconButton
+            size="sm"
+            variant="plain"
+            onClick={onClose}
+            aria-label="Close"
+            sx={{ color: 'neutral.900' }}
+          >
             <Close fontSize="small" />
           </IconButton>
         </Box>
@@ -199,6 +221,7 @@ export default function PostItNote({
                     size="sm"
                     color="danger"
                     onClick={() => setNotes(notes.filter((x) => x.id !== n.id))}
+                    aria-label="Delete note"
                   >
                     <Delete />
                   </IconButton>

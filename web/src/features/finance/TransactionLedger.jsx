@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Box, Typography, Button, Stack, Chip, Menu, MenuItem } from '@mui/joy';
+import React, { useMemo, useState } from 'react';
+import { Box, Typography, Button, Stack, Chip, Menu, MenuItem, useColorScheme } from '@mui/joy';
 import { DataGrid } from '@mui/x-data-grid';
+import { ThemeProvider, createTheme } from '@mui/material';
 import { DoneAll, Block, Category, KeyboardArrowDown } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useUI } from '../../context/UIContext';
 
 /**
  * TRANSACTION LEDGER
@@ -10,11 +12,26 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
  */
 export default function TransactionLedger({ api, householdId }) {
   const queryClient = useQueryClient();
+  const { showNotification } = useUI();
   const [selectedIds, setSelectedMembers] = useState([]);
   const [categoryMenuAnchor, setCategoryMenuAnchor] = useState(null);
+  const { mode } = useColorScheme();
+  // DataGrid is a Material component and reads its theme from MUI's context.
+  // The app's Joy theme lacks the Material `palette.TableCell` token that
+  // DataGrid's root styles read, which throws. Give the grid a proper Material
+  // theme matching the active color mode.
+  const gridTheme = useMemo(
+    () => createTheme({ palette: { mode: mode === 'dark' ? 'dark' : 'light' } }),
+    [mode]
+  );
 
   // 1. Fetch Data
-  const { data: transactions = [], isLoading } = useQuery({
+  const {
+    data: transactions = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['households', householdId, 'transactions'],
     queryFn: () => api.get(`/households/${householdId}/transactions`).then((res) => res.data || []),
     enabled: !!householdId,
@@ -28,6 +45,12 @@ export default function TransactionLedger({ api, householdId }) {
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'transactions'] });
       setSelectedMembers([]);
       setCategoryMenuAnchor(null);
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to update transactions: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -136,22 +159,43 @@ export default function TransactionLedger({ api, householdId }) {
         )}
       </Stack>
 
-      <DataGrid
-        rows={transactions}
-        columns={columns}
-        loading={isLoading}
-        checkboxSelection
-        disableRowSelectionOnClick
-        processRowUpdate={handleProcessRowUpdate}
-        onRowSelectionModelChange={(newSelection) => setSelectedMembers(newSelection)}
-        sx={{
-          bgcolor: 'background.surface',
-          '& .MuiDataGrid-cell:focus': { outline: 'none' },
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 'md',
-        }}
-      />
+      {isError ? (
+        <Box
+          sx={{
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 'md',
+            p: 4,
+            textAlign: 'center',
+          }}
+        >
+          <Typography level="body-sm" color="danger">
+            Could not load transactions: {error?.message || 'unknown error'}
+          </Typography>
+        </Box>
+      ) : (
+        <ThemeProvider theme={gridTheme}>
+          <DataGrid
+            rows={transactions}
+            columns={columns}
+            loading={isLoading}
+            checkboxSelection
+            disableRowSelectionOnClick
+            processRowUpdate={handleProcessRowUpdate}
+            onRowSelectionModelChange={(newSelection) => setSelectedMembers(newSelection)}
+            sx={{
+              // Raw CSS vars / numeric values so styling resolves under the
+              // Material theme the grid now runs in (Joy tokens like
+              // `background.surface` and `md` don't exist on a Material theme).
+              bgcolor: 'var(--joy-palette-background-level1)',
+              '& .MuiDataGrid-cell:focus': { outline: 'none' },
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+            }}
+          />
+        </ThemeProvider>
+      )}
     </Box>
   );
 }

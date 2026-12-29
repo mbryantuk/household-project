@@ -9,7 +9,8 @@ const fs = require('fs');
 const { extractTransactionsFromPdf } = require('../services/pdf_import');
 const { extractReceiptData } = require('../services/ocr_service');
 
-const upload = multer({ dest: '/tmp/' });
+// Cap upload size to prevent disk-exhaustion DoS via /tmp
+const upload = multer({ dest: '/tmp/', limits: { fileSize: 10 * 1024 * 1024 } });
 
 const normalizeDescription = (desc) => {
   if (!desc) return '';

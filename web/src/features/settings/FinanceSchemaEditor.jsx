@@ -13,6 +13,11 @@ import {
   FormControl,
   FormLabel,
   Divider,
+  Modal,
+  ModalDialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/joy';
 import { Add, Delete, Save } from '@mui/icons-material';
 
@@ -50,6 +55,10 @@ export default function FinanceSchemaEditor({ metadataSchema, onChange }) {
   const [localSchema, setLocalSchema] = useState(metadataSchema || {});
   const [selectedType, setSelectedType] = useState('member');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [newCatId, setNewCatId] = useState('');
+  const [newCatLabel, setNewCatLabel] = useState('');
+  const [categoryError, setCategoryError] = useState('');
 
   // Sync if prop changes externally
   useEffect(() => {
@@ -123,14 +132,26 @@ export default function FinanceSchemaEditor({ metadataSchema, onChange }) {
   };
 
   const addCustomCategory = () => {
-    const catId = prompt("Enter Category ID (e.g. 'gym_membership'):");
-    if (!catId) return;
-    const catLabel = prompt("Enter Category Label (e.g. 'Gym & Fitness'):");
-    if (!catLabel) return;
+    setNewCatId('');
+    setNewCatLabel('');
+    setCategoryError('');
+    setCategoryModalOpen(true);
+  };
+
+  const handleAddCategorySubmit = () => {
+    const catId = newCatId.trim();
+    const catLabel = newCatLabel.trim();
+    if (!catId || !catLabel) {
+      setCategoryError('Both Category ID and Label are required.');
+      return;
+    }
 
     const currentCats = localSchema[selectedType]?.categories || [];
     // Check duplicate
-    if (currentCats.find((c) => c.id === catId)) return alert('Category ID exists');
+    if (currentCats.find((c) => c.id === catId)) {
+      setCategoryError('Category ID already exists.');
+      return;
+    }
 
     const updatedSchema = {
       ...localSchema,
@@ -141,6 +162,7 @@ export default function FinanceSchemaEditor({ metadataSchema, onChange }) {
     };
     handleSchemaChange(updatedSchema);
     setSelectedCategory(catId);
+    setCategoryModalOpen(false);
   };
 
   const activeFields = localSchema[selectedType]?.fields?.[selectedCategory] || [];
@@ -238,7 +260,12 @@ export default function FinanceSchemaEditor({ metadataSchema, onChange }) {
                   <Option value="date">Date</Option>
                   <Option value="number">Number</Option>
                 </Select>
-                <IconButton size="sm" color="danger" onClick={() => removeField(idx)}>
+                <IconButton
+                  size="sm"
+                  color="danger"
+                  aria-label="Remove field"
+                  onClick={() => removeField(idx)}
+                >
                   <Delete />
                 </IconButton>
               </Box>
@@ -246,6 +273,44 @@ export default function FinanceSchemaEditor({ metadataSchema, onChange }) {
           </Stack>
         </Sheet>
       )}
+
+      <Modal open={categoryModalOpen} onClose={() => setCategoryModalOpen(false)}>
+        <ModalDialog aria-labelledby="add-category-title">
+          <DialogTitle id="add-category-title">Add Custom Category</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ mt: 1, minWidth: 300 }}>
+              <FormControl>
+                <FormLabel>Category ID</FormLabel>
+                <Input
+                  placeholder="e.g. gym_membership"
+                  value={newCatId}
+                  onChange={(e) => setNewCatId(e.target.value)}
+                  autoFocus
+                />
+              </FormControl>
+              <FormControl>
+                <FormLabel>Category Label</FormLabel>
+                <Input
+                  placeholder="e.g. Gym & Fitness"
+                  value={newCatLabel}
+                  onChange={(e) => setNewCatLabel(e.target.value)}
+                />
+              </FormControl>
+              {categoryError && (
+                <Typography level="body-sm" color="danger">
+                  {categoryError}
+                </Typography>
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button variant="plain" color="neutral" onClick={() => setCategoryModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleAddCategorySubmit}>Add Category</Button>
+          </DialogActions>
+        </ModalDialog>
+      </Modal>
     </Stack>
   );
 }

@@ -70,13 +70,33 @@ async function loadSecrets() {
   return parsed.data;
 }
 
+// Built-in development fallback for SECRET_KEY (never acceptable in production).
+// Intentional dev-only fallback: production refuses to start with this value
+// (see the NODE_ENV guard below), and docker-compose sets a real SECRET_KEY, so
+// it is never the effective production secret.
+const DEV_FALLBACK_SECRET = 'super_secret_dev_key_must_be_long_enough'; // secret-scan:allow guarded dev fallback
+
 // Initial synchronous parse for immediate module requirements
 const config = {
   ...envSchema.parse({
     ...process.env,
-    SECRET_KEY: process.env.SECRET_KEY || 'super_secret_dev_key_must_be_long_enough',
+    SECRET_KEY: process.env.SECRET_KEY || DEV_FALLBACK_SECRET,
   }),
 } as ConfigType;
+
+// SECURITY: Fail fast if production would run on the built-in development
+// secret. SECRET_KEY signs JWTs and also seeds field encryption (scrypt in
+// services/crypto.js), so a predictable value would let anyone forge tokens and
+// decrypt stored data. Refuse to start rather than run insecurely.
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.SECRET_KEY || process.env.SECRET_KEY === DEV_FALLBACK_SECRET)
+) {
+  logger.error(
+    'FATAL: SECRET_KEY is unset (or left at the built-in dev default). Refusing to start in production.'
+  );
+  process.exit(1);
+}
 
 export default config;
 export { loadSecrets };

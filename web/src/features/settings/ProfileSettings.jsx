@@ -27,16 +27,23 @@ import Edit from '@mui/icons-material/Edit';
 import PersonAdd from '@mui/icons-material/PersonAdd';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 
+import { useOutletContext } from 'react-router-dom';
 import { useHousehold } from '../../context/HouseholdContext';
 import { getEmojiColor } from '../../utils/colors';
 import EmojiPicker from '../../components/EmojiPicker';
 
 export default function ProfileSettings() {
-  const { user, onUpdateProfile, showNotification, isDark, api, household } = useHousehold();
+  const { user, showNotification, api, household } = useHousehold();
+  // onUpdateProfile/isDark live in the HouseholdLayout outlet context, not in
+  // HouseholdContext — destructuring them from useHousehold() yielded undefined
+  // and every save threw "Failed to update profile".
+  const { onUpdateProfile, isDark } = useOutletContext() || {};
 
-  // Profile State
-  const [firstName, setFirstName] = useState(user?.first_name || '');
-  const [lastName, setLastName] = useState(user?.last_name || '');
+  // Profile State. The backend is inconsistent about name casing: the login
+  // response returns first_name (snake) while checkAuth returns firstName
+  // (camel). Read either so the fields aren't blank after a reload.
+  const [firstName, setFirstName] = useState(user?.firstName ?? user?.first_name ?? '');
+  const [lastName, setLastName] = useState(user?.lastName ?? user?.last_name ?? '');
   const [email] = useState(user?.email || '');
   const [avatar, setAvatar] = useState(user?.avatar || '👤');
   const [saving, setSaving] = useState(false);
@@ -57,7 +64,9 @@ export default function ProfileSettings() {
   const handleSaveProfile = async () => {
     setSaving(true);
     try {
-      await onUpdateProfile({ first_name: firstName, last_name: lastName, email, avatar });
+      // PUT /auth/profile only accepts camelCase keys; sending first_name/last_name
+      // was silently ignored → "Nothing to update" 400.
+      await onUpdateProfile({ firstName, lastName, email, avatar });
       showNotification('Profile updated successfully!', 'success');
     } catch {
       showNotification('Failed to update profile', 'danger');
@@ -98,6 +107,8 @@ export default function ProfileSettings() {
           <Stack direction="row" spacing={3} alignItems="center" sx={{ mb: 3 }}>
             <Avatar
               size="xl"
+              role="button"
+              tabIndex={0}
               sx={{
                 '--Avatar-size': '80px',
                 fontSize: '2.5rem',
@@ -107,6 +118,12 @@ export default function ProfileSettings() {
                 flexShrink: 0,
               }}
               onClick={() => setEmojiPickerOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setEmojiPickerOpen(true);
+                }
+              }}
             >
               {avatar}
             </Avatar>
@@ -180,7 +197,7 @@ export default function ProfileSettings() {
             <ListItem>
               <ListItemContent>
                 <Typography level="title-sm">
-                  {user?.first_name} {user?.last_name} (You)
+                  {user?.firstName ?? user?.first_name} {user?.lastName ?? user?.last_name} (You)
                 </Typography>
                 <Typography level="body-xs">{user?.email}</Typography>
               </ListItemContent>
@@ -287,6 +304,7 @@ export default function ProfileSettings() {
                   </Typography>
                   <IconButton
                     size="sm"
+                    aria-label="Copy password"
                     onClick={() => navigator.clipboard.writeText(inviteSuccess?.password)}
                   >
                     <ContentCopy />

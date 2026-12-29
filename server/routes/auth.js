@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { users, userProfiles, userSessions, userHouseholds, households } = require('../db/schema');
 const { eq, and, or, ilike, sql } = require('drizzle-orm');
 const { SECRET_KEY } = require('../config');
+const { isPrivateIpLiteral } = require('../utils/ssrf');
 const { authenticateToken } = require('../middleware/auth');
 const { finalizeLogin } = require('../services/auth');
 const notificationRouter = require('../services/notification_router');
@@ -172,7 +173,10 @@ router.post('/register', async (req, res, next) => {
 /**
  * POST /lookup
  */
-router.post('/lookup', async (req, res, next) => {
+// SECURITY: Requires authentication. This endpoint reveals whether an
+// email/username is registered (plus name/avatar), so it must not be callable
+// anonymously — otherwise it is a user-enumeration oracle.
+router.post('/lookup', authenticateToken, async (req, res, next) => {
   const { email, username } = req.body;
   const identifier = email || username;
   if (!identifier) return next(new AppError('Identifier required', 400));
@@ -315,6 +319,11 @@ router.get('/profile', authenticateToken, async (req, res, next) => {
       mfaEnabled: !!user.mfaEnabled,
       defaultHouseholdId: user.defaultHouseholdId,
       systemRole: user.systemRole,
+      // Household role for the effective household (resolved by the auth
+      // middleware from userHouseholds). The frontend's AuthContext.checkAuth
+      // overwrites the user with this response on every page load, so without
+      // this every `user?.role === 'admin'` check fails after a reload.
+      role: req.user.role,
       lastHouseholdId: user.lastHouseholdId,
       budgetSettings: profile?.budgetSettings,
     });
@@ -394,7 +403,7 @@ router.get('/my-households', authenticateToken, async (req, res, next) => {
       })
       .from(households)
       .innerJoin(userHouseholds, eq(households.id, userHouseholds.householdId))
-      .where(eq(userHouseholds.userId, req.user.id));
+      .where(and(eq(userHouseholds.userId, req.user.id), eq(userHouseholds.isActive, true)));
 
     response.success(res, results);
   } catch (err) {
@@ -464,10 +473,12 @@ router.post('/refresh', authenticateToken, async (req, res, next) => {
 
     const token = jwt.sign(tokenPayload, SECRET_KEY, { expiresIn: '24h' });
 
-    // Set HttpOnly Cookie
+    // Set HttpOnly Cookie (Secure dropped for loopback/LAN so it works over plain
+    // HTTP on a private network; see services/auth.js for the rationale).
+    const isLocal = req.hostname === 'localhost' || isPrivateIpLiteral(req.hostname);
     res.cookie('hearth_auth', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV === 'production' && !isLocal,
       sameSite: 'strict',
       maxAge: session.expiresAt - Date.now(),
     });

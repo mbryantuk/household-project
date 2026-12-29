@@ -214,7 +214,11 @@ export default function GenericObjectView({
           },
         }}
       >
-        <Link color="neutral" href={`/household/${householdId}/dashboard`}>
+        <Link
+          color="neutral"
+          href={`/household/${householdId}/dashboard`}
+          aria-label="Go to dashboard"
+        >
           <Home />
         </Link>
         <Link
@@ -280,6 +284,7 @@ export default function GenericObjectView({
               color="primary"
               sx={{ position: 'absolute', bottom: -5, right: -5, borderRadius: '50%' }}
               onClick={() => setEmojiPickerOpen(true)}
+              aria-label="Edit emoji"
             >
               <Edit fontSize="small" />
             </IconButton>

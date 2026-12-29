@@ -26,8 +26,14 @@ import {
   Mic,
 } from '@mui/icons-material';
 import { TextHighlighter } from '../utils/text';
+import { useQueryClient } from '@tanstack/react-query';
 
-const VoiceControl = ({ setQuery }) => {
+const VoiceControl = () => {
+  // useKBar() must be called INSIDE the KBarProvider. This component is rendered
+  // within the provider's portal, so the context is available here. (Calling it in
+  // the CommandBar component itself — which renders the provider — left `query`
+  // undefined and crashed the whole app.)
+  const { query } = useKBar();
   const [isListening, setIsListening] = React.useState(false);
   const recognition = React.useRef(null);
 
@@ -41,14 +47,14 @@ const VoiceControl = ({ setQuery }) => {
 
       recognition.current.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
-        setQuery(transcript);
+        query.setSearch(transcript);
         setIsListening(false);
       };
 
       recognition.current.onerror = () => setIsListening(false);
       recognition.current.onend = () => setIsListening(false);
     }
-  }, [setQuery]);
+  }, [query.setSearch]);
 
   const toggleListening = () => {
     if (isListening) {
@@ -67,6 +73,7 @@ const VoiceControl = ({ setQuery }) => {
       variant={isListening ? 'solid' : 'plain'}
       color={isListening ? 'danger' : 'neutral'}
       onClick={toggleListening}
+      aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
       sx={{ mr: 1, borderRadius: '50%' }}
     >
       <Mic />
@@ -91,6 +98,14 @@ const RenderResults = () => {
           </Typography>
         ) : (
           <Box
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                item.action?.();
+              }
+            }}
             sx={{
               px: 2,
               py: 1.5,
@@ -138,6 +153,7 @@ const RenderResults = () => {
 
 const DynamicActionManager = ({ api, householdId }) => {
   const { search } = useKBar((state) => ({ search: state.searchQuery }));
+  const queryClient = useQueryClient();
   const [dynamicActions, setDynamicActions] = React.useState([]);
 
   React.useEffect(() => {
@@ -156,13 +172,21 @@ const DynamicActionManager = ({ api, householdId }) => {
         name: `Log £${txMatch[1]} for ${txMatch[2]}`,
         section: 'Smart Actions',
         perform: async () => {
-          await api.post(`/households/${householdId}/transactions`, {
-            description: `Command: ${txMatch[2]}`,
-            amount: -parseFloat(txMatch[1]),
-            category: txMatch[2],
-            date: new Date().toISOString().split('T')[0],
-          });
-          window.location.reload(); // Quick refresh to show new data
+          try {
+            await api.post(`/households/${householdId}/transactions`, {
+              description: `Command: ${txMatch[2]}`,
+              amount: -parseFloat(txMatch[1]),
+              category: txMatch[2],
+              date: new Date().toISOString().split('T')[0],
+            });
+            // Invalidate the transaction list so views refetch, instead of a full
+            // page reload (which drops scroll/state and flashes a blank screen).
+            queryClient.invalidateQueries({
+              queryKey: ['households', householdId, 'transactions'],
+            });
+          } catch {
+            /* best-effort; command bar closes either way */
+          }
         },
         icon: <AccountBalance />,
       });
@@ -179,10 +203,17 @@ const DynamicActionManager = ({ api, householdId }) => {
         name: `Add ${itemToAdd} to Shopping List`,
         section: 'Smart Actions',
         perform: async () => {
-          await api.post(`/households/${householdId}/shopping-list`, {
-            name: itemToAdd,
-            category: 'general',
-          });
+          try {
+            await api.post(`/households/${householdId}/shopping-list`, {
+              name: itemToAdd,
+              category: 'general',
+            });
+            queryClient.invalidateQueries({
+              queryKey: ['households', householdId, 'shopping-list'],
+            });
+          } catch {
+            /* best-effort; command bar closes either way */
+          }
         },
         icon: <ShoppingBag />,
       });
@@ -212,7 +243,6 @@ const DynamicActionManager = ({ api, householdId }) => {
 
 export default function CommandBar({ children, householdId, api }) {
   const navigate = useNavigate();
-  const { query } = useKBar();
 
   const actions = [
     {
@@ -323,7 +353,7 @@ export default function CommandBar({ children, householdId, api }) {
           >
             <Stack direction="row" alignItems="center" sx={{ px: 1 }}>
               <KBarSearch className="kbar-search" placeholder="Type a command or search..." />
-              <VoiceControl setQuery={query.setSearch} />
+              <VoiceControl />
             </Stack>
             <RenderResults />
           </KBarAnimator>

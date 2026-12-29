@@ -5,7 +5,7 @@ const admZip = require('adm-zip');
 // Canonical tenant-DB directory (respects TENANT_DATA_DIR for test isolation).
 // Previously hardcoded '../data', which drifted from db.js and broke backup/restore
 // whenever the active data dir differed.
-const { DATA_DIR } = require('../db');
+const { DATA_DIR, getTenantDb } = require('../db');
 const BACKUP_DIR = path.join(__dirname, '../backups');
 
 if (!fs.existsSync(BACKUP_DIR)) {
@@ -18,46 +18,64 @@ if (!fs.existsSync(BACKUP_DIR)) {
  * @param {object} manifest - Optional. Additional metadata to include in the backup.
  * @returns {Promise<string>} Path to the created backup file.
  */
-const createBackup = (householdId = null, manifest = null) => {
-  return new Promise((resolve, reject) => {
-    try {
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const prefix = householdId ? `household-${householdId}` : 'totem-full';
-      const fileName = `${prefix}-backup-${timestamp}.zip`;
-      const filePath = path.join(BACKUP_DIR, fileName);
+const createBackup = async (householdId = null, manifest = null) => {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const prefix = householdId ? `household-${householdId}` : 'totem-full';
+  const fileName = `${prefix}-backup-${timestamp}.zip`;
+  const filePath = path.join(BACKUP_DIR, fileName);
 
-      const zip = new admZip();
+  const zip = new admZip();
 
-      if (householdId) {
-        // Individual Household Backup
-        const dbFile = `household_${householdId}.db`;
-        const fullPath = path.join(DATA_DIR, dbFile);
-        if (fs.existsSync(fullPath)) {
-          zip.addLocalFile(fullPath);
-        } else {
-          return reject(new Error(`Database for household ${householdId} not found.`));
-        }
-      } else {
-        // Full System Backup
-        const files = fs.readdirSync(DATA_DIR);
-        files.forEach((file) => {
-          if (file.endsWith('.db')) {
-            const fullPath = path.join(DATA_DIR, file);
-            zip.addLocalFile(fullPath);
-          }
-        });
-      }
-
-      if (manifest) {
-        zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
-      }
-
-      zip.writeZip(filePath);
-      resolve(fileName);
-    } catch (err) {
-      reject(err);
+  if (householdId) {
+    // Individual Household Backup.
+    const dbFile = `household_${householdId}.db`;
+    const fullPath = path.join(DATA_DIR, dbFile);
+    // Ensure the tenant DB exists (creates the schema for a household that has
+    // never been opened, so "Export ZIP" right after creating a house doesn't
+    // fail with "Database not found").
+    const tenantDb = await getTenantDb(householdId);
+    // Flush the write-ahead log into the main .db file. SQLite in WAL mode keeps
+    // recent writes (and even the schema of a freshly created DB) in the -wal
+    // file until a checkpoint; zipping the main .db without flushing would
+    // silently produce an incomplete/empty backup.
+    await new Promise((resolve) => {
+      tenantDb.run('PRAGMA wal_checkpoint(TRUNCATE);', () => resolve());
+    });
+    if (!fs.existsSync(fullPath)) {
+      throw new Error(`Database for household ${householdId} not found.`);
     }
-  });
+    zip.addLocalFile(fullPath);
+  } else {
+    // Full System Backup. Flush each household's write-ahead log into its main
+    // .db file before zipping, for the same reason as the single-household path:
+    // in WAL mode recent writes (and even the schema of a freshly created DB)
+    // live in the -wal file until a checkpoint, so zipping the main .db without
+    // flushing would silently produce an incomplete backup.
+    const files = fs.readdirSync(DATA_DIR);
+    for (const file of files) {
+      if (!file.endsWith('.db')) continue;
+      const match = file.match(/^household_(\d+)\.db$/);
+      if (match) {
+        try {
+          const tenantDb = await getTenantDb(parseInt(match[1], 10));
+          await new Promise((resolve) => {
+            tenantDb.run('PRAGMA wal_checkpoint(TRUNCATE);', () => resolve());
+          });
+        } catch (err) {
+          // Best-effort: if a household DB can't be opened/checkpointed, still
+          // include the file as-is rather than failing the whole backup.
+        }
+      }
+      zip.addLocalFile(path.join(DATA_DIR, file));
+    }
+  }
+
+  if (manifest) {
+    zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
+  }
+
+  zip.writeZip(filePath);
+  return fileName;
 };
 
 /**

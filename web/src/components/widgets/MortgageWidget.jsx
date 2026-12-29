@@ -2,15 +2,28 @@ import React from 'react';
 import { Box, Typography, Stack, CircularProgress, LinearProgress, Divider } from '@mui/joy';
 import Home from '@mui/icons-material/Home';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useMortgages } from '../../hooks/useFinanceData';
 
 export default function MortgageWidget({ api, household }) {
-  const { data: mortgages = [], isLoading: loading } = useMortgages(api, household?.id);
+  const {
+    data: mortgages = [],
+    isLoading: loading,
+    isError,
+    error,
+  } = useMortgages(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Mortgage" icon={<Home />} color="primary">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Mortgage" icon={<Home />} color="primary">
+        <WidgetErrorState error={error} label="mortgage data" />
       </WidgetWrapper>
     );
 

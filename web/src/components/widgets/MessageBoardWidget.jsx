@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Box, Typography, Stack, Button, Sheet, IconButton, Input, Chip } from '@mui/joy';
 import { Add, Delete, Wifi, Phone, Info } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useUI } from '../../context/UIContext';
 
 /**
  * MESSAGE BOARD WIDGET
@@ -9,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
  */
 export default function MessageBoardWidget({ api, householdId }) {
   const queryClient = useQueryClient();
+  const { showNotification } = useUI();
   const [newNote, setNewNote] = useState('');
   const [isAdding, setIsAdding] = useState(false);
 
@@ -35,6 +37,12 @@ export default function MessageBoardWidget({ api, householdId }) {
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'pinned-notes'] });
       setIsAdding(false);
       setNewNote('');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to save note: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -90,6 +98,7 @@ export default function MessageBoardWidget({ api, householdId }) {
               color="danger"
               sx={{ position: 'absolute', top: 4, right: 4, opacity: 0, transition: '0.2s' }}
               onClick={() => handleDelete(n.id)}
+              aria-label="Delete message"
             >
               <Delete sx={{ fontSize: '1rem' }} />
             </IconButton>

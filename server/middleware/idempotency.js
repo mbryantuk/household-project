@@ -31,7 +31,8 @@ const idempotency = async (req, res, next) => {
     return next(); // Fail open if cache is down
   }
 
-  const userIdentifier = req.user ? req.user.id : 'anon';
+  // Use user ID if authenticated, otherwise use IP address to avoid anon namespace collisions
+  const userIdentifier = req.user ? req.user.id : `ip:${req.ip}`;
   const cacheKey = `idempotency:${userIdentifier}:${idempotencyKey}`;
 
   try {

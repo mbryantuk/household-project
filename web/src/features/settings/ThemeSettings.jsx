@@ -15,12 +15,14 @@ import {
   RadioGroup,
   Radio,
   ListItemDecorator,
+  useColorScheme,
 } from '@mui/joy';
 import Palette from '@mui/icons-material/Palette';
 import LightMode from '@mui/icons-material/LightMode';
 import DarkMode from '@mui/icons-material/DarkMode';
 import SettingsBrightness from '@mui/icons-material/SettingsBrightness';
 
+import { useOutletContext } from 'react-router-dom';
 import { useHousehold } from '../../context/HouseholdContext';
 import { THEMES } from '../../theme';
 
@@ -31,7 +33,15 @@ const ThemeGrid = ({ themes, themeId, onThemeChange }) => (
         <Sheet
           variant={themeId === spec.id ? 'solid' : 'outlined'}
           color={themeId === spec.id ? 'primary' : 'neutral'}
+          role="button"
+          tabIndex={0}
           onClick={() => onThemeChange(spec.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onThemeChange(spec.id);
+            }
+          }}
           sx={{
             p: 1.5,
             borderRadius: 'md',
@@ -89,25 +99,22 @@ const ThemeGrid = ({ themes, themeId, onThemeChange }) => (
 );
 
 export default function ThemeSettings() {
-  const {
-    user,
-    themeId,
-    onThemeChange,
-    onPreviewTheme,
-    onUpdateProfile,
-    showNotification,
-    mode,
-    onModeChange,
-  } = useHousehold();
+  const { user, showNotification } = useHousehold();
+  // Display mode is owned by CssVarsProvider — read/write it directly instead of
+  // expecting a non-existent onModeChange from HouseholdContext.
+  const { mode, setMode } = useColorScheme();
+  // Theme + profile handlers are supplied by the HouseholdLayout outlet context;
+  // none of these exist on HouseholdContext (they were all undefined before).
+  const { onUpdateProfile, themeId, onThemeChange, onPreviewTheme } = useOutletContext() || {};
 
   // Custom Theme State
   const [customThemeConfig, setCustomThemeConfig] = useState(() => {
     const DEFAULT_THEME_CONFIG = { primary: '#374151' };
-    if (user?.custom_theme) {
+    // Backend field is customTheme (camelCase); tolerate legacy custom_theme.
+    const stored = user?.customTheme ?? user?.custom_theme;
+    if (stored) {
       try {
-        return typeof user.custom_theme === 'string'
-          ? JSON.parse(user.custom_theme)
-          : user.custom_theme;
+        return typeof stored === 'string' ? JSON.parse(stored) : stored;
       } catch {
         return DEFAULT_THEME_CONFIG;
       }
@@ -123,7 +130,9 @@ export default function ThemeSettings() {
 
   const handleSaveCustomTheme = async () => {
     try {
-      await onUpdateProfile({ custom_theme: JSON.stringify(customThemeConfig), theme: 'custom' });
+      // Backend accepts customTheme (camelCase); custom_theme was ignored → the
+      // saved colors never loaded back.
+      await onUpdateProfile({ customTheme: JSON.stringify(customThemeConfig), theme: 'custom' });
       showNotification('Custom theme saved.', 'success');
     } catch {
       showNotification('Failed to save.', 'danger');
@@ -138,6 +147,9 @@ export default function ThemeSettings() {
       if (onThemeChange) onThemeChange(id);
       if (onPreviewTheme) onPreviewTheme(null);
     }
+    // onThemeChange is local state only; persist so a reload doesn't revert to
+    // the login-time theme. PUT /auth/profile accepts `theme`.
+    onUpdateProfile?.({ theme: id });
   };
 
   const allThemes = useMemo(() => {
@@ -165,8 +177,8 @@ export default function ThemeSettings() {
           value={mode || 'system'}
           onChange={(e) => {
             const newMode = e.target.value;
-            if (onModeChange) onModeChange(newMode);
-            onUpdateProfile({ mode: newMode });
+            setMode(newMode);
+            onUpdateProfile?.({ mode: newMode });
           }}
           sx={{
             gap: 2,
@@ -231,7 +243,15 @@ export default function ThemeSettings() {
             <Sheet
               variant={themeId === 'custom' ? 'solid' : 'outlined'}
               color={themeId === 'custom' ? 'primary' : 'neutral'}
+              role="button"
+              tabIndex={0}
               onClick={() => handleThemeSelect('custom')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleThemeSelect('custom');
+                }
+              }}
               sx={{
                 p: 1.5,
                 borderRadius: 'md',

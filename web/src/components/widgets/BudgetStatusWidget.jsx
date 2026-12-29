@@ -30,6 +30,7 @@ import {
   differenceInDays,
 } from 'date-fns';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useBudgetStatusData } from '../../hooks/useFinanceData';
 
 const formatCurrency = (val) => {
@@ -43,7 +44,12 @@ const formatCurrency = (val) => {
 };
 
 export default function BudgetStatusWidget({ api, household }) {
-  const { data: financeData, isLoading: loading } = useBudgetStatusData(api, household?.id);
+  const {
+    data: financeData,
+    isLoading: loading,
+    isError,
+    error,
+  } = useBudgetStatusData(api, household?.id);
 
   const projection = useMemo(() => {
     if (!financeData) return null;
@@ -244,6 +250,13 @@ export default function BudgetStatusWidget({ api, household }) {
         >
           <CircularProgress size="sm" />
         </Box>
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Budget Health" icon={<Speed />} color="primary">
+        <WidgetErrorState error={error} label="budget health" />
       </WidgetWrapper>
     );
 

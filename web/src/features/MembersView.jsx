@@ -181,10 +181,51 @@ export default function MembersView({ members, onAddMember, onRemoveMember, onUp
       <Sheet variant="outlined" sx={{ p: 3, borderRadius: 'md' }}>
         {/* LIST */}
         <Grid container spacing={2}>
+          {members.length === 0 && (
+            <Grid xs={12}>
+              <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+                <Box
+                  sx={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: '50%',
+                    bgcolor: 'background.level1',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <PersonAdd sx={{ fontSize: 40, color: 'neutral.400' }} />
+                </Box>
+                <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                  No Residents Yet
+                </Typography>
+                <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                  Add your family members and pets to manage chores, allowances, and household
+                  details.
+                </Typography>
+                <Button
+                  variant="soft"
+                  color="primary"
+                  startDecorator={<Add />}
+                  onClick={handleOpenAdd}
+                  sx={{ mt: 1 }}
+                >
+                  Add Your First Resident
+                </Button>
+                <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                  💡 Tip: Assign chores and allowances to residents to keep the household running
+                  smoothly.
+                </Typography>
+              </Stack>
+            </Grid>
+          )}
           {members.map((m) => (
             <Grid xs={12} sm={6} md={4} key={m.id}>
               <Card
                 variant="outlined"
+                role="button"
+                tabIndex={0}
                 sx={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -195,6 +236,13 @@ export default function MembersView({ members, onAddMember, onRemoveMember, onUp
                 onClick={() => {
                   setViewMember(m);
                   setActiveTab(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setViewMember(m);
+                    setActiveTab(0);
+                  }
                 }}
               >
                 <Avatar
@@ -214,6 +262,7 @@ export default function MembersView({ members, onAddMember, onRemoveMember, onUp
                     size="sm"
                     variant="plain"
                     color="neutral"
+                    aria-label="Edit member"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleOpenEdit(m);
@@ -225,6 +274,7 @@ export default function MembersView({ members, onAddMember, onRemoveMember, onUp
                     size="sm"
                     variant="plain"
                     color="danger"
+                    aria-label="Remove member"
                     onClick={(e) => {
                       e.stopPropagation();
                       onRemoveMember(m.id);

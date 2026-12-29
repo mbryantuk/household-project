@@ -21,6 +21,7 @@ import {
   Warning,
 } from '@mui/icons-material';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useWealthData } from '../../hooks/useFinanceData';
 
 const formatCurrency = (val) => {
@@ -34,7 +35,7 @@ const formatCurrency = (val) => {
 };
 
 export default function WealthWidget({ api, household }) {
-  const { data, isLoading: loading } = useWealthData(api, household?.id);
+  const { data, isLoading: loading, isError, error } = useWealthData(api, household?.id);
 
   const houseEquity = useMemo(() => {
     if (!data) return { valuation: 0, mortgageTotal: 0, equity: 0 };
@@ -114,7 +115,7 @@ export default function WealthWidget({ api, household }) {
     totalOverdrafts,
   ]);
 
-  if (loading || !data)
+  if (loading)
     return (
       <WidgetWrapper title="Wealth Tracking" icon={<SavingsIcon />} color="success">
         <Box
@@ -122,6 +123,22 @@ export default function WealthWidget({ api, household }) {
         >
           <CircularProgress size="sm" />
         </Box>
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Wealth Tracking" icon={<SavingsIcon />} color="success">
+        <WidgetErrorState error={error} label="wealth data" />
+      </WidgetWrapper>
+    );
+
+  if (!data)
+    return (
+      <WidgetWrapper title="Wealth Tracking" icon={<SavingsIcon />} color="success">
+        <Typography level="body-sm" color="neutral" sx={{ textAlign: 'center', mt: 4 }}>
+          No wealth data available.
+        </Typography>
       </WidgetWrapper>
     );
 

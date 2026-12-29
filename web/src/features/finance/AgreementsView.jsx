@@ -282,6 +282,8 @@ export default function AgreementsView({ isSubscriptions = false, financialProfi
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(selectedEmoji, isDark),
@@ -289,6 +291,12 @@ export default function AgreementsView({ isSubscriptions = false, financialProfi
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPicker(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPicker(true);
+                  }
+                }}
               >
                 {selectedEmoji}
               </Avatar>
@@ -296,6 +304,7 @@ export default function AgreementsView({ isSubscriptions = false, financialProfi
                 size="sm"
                 variant="solid"
                 color="primary"
+                aria-label="Edit emoji"
                 sx={{
                   position: 'absolute',
                   bottom: -4,

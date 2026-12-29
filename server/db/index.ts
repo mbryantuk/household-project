@@ -23,7 +23,8 @@ export const pool = getPool();
 
 pool.on('error', (err) => {
   logger.error('Unexpected error on idle postgres client', err);
-  process.exit(-1);
+  // Don't exit the process - the pool will automatically handle bad clients
+  // by removing them and creating new ones as needed
 });
 
 export const db = drizzle(pool, { schema });

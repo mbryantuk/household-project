@@ -25,6 +25,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
+import { useUI } from '../../context/UIContext';
 
 /**
  * UtilityUsageChart
@@ -32,6 +33,7 @@ import {
  */
 export default function UtilityUsageChart({ api, householdId, type, accountId, unit = 'kWh' }) {
   const queryClient = useQueryClient();
+  const { showNotification } = useUI();
   const [newValue, setNewValue] = useState('');
   const [newDate, setNewDate] = useState(new Date().toISOString().split('T')[0]);
 
@@ -53,6 +55,12 @@ export default function UtilityUsageChart({ api, householdId, type, accountId, u
         queryKey: ['households', householdId, 'utilities', type, 'readings'],
       });
       setNewValue('');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to add reading: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 

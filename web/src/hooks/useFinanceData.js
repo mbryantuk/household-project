@@ -64,7 +64,10 @@ export function useFinanceSummary(api, householdId) {
         const cycles = Array.isArray(cyclesRes.data) ? cyclesRes.data : [];
 
         // Calculate Total Balance (Net Worth Proxy)
-        const totalBalance = cycles.reduce((sum, c) => sum + (parseFloat(c.current_balance) || 0), 0);
+        const totalBalance = cycles.reduce(
+          (sum, c) => sum + (parseFloat(c.current_balance) || 0),
+          0
+        );
 
         // Calculate Budget Health (Income vs Spend Proxy)
         const totalIncome = cycles.reduce((sum, c) => sum + (parseFloat(c.actual_pay) || 0), 0);
@@ -154,7 +157,8 @@ export function useRecurringCharges(api, householdId) {
     queryKey: ['households', householdId, 'finance-charges'],
     queryFn: async () => {
       if (!householdId || !api) return [];
-      const res = await api.get(`/households/${householdId}/finance/charges`);
+      // FIXED: Use correct endpoint /finance/recurring-costs (was /finance/charges which doesn't exist)
+      const res = await api.get(`/households/${householdId}/finance/recurring-costs`);
       return Array.isArray(res.data) ? res.data : [];
     },
     enabled: !!api && !!householdId,
@@ -314,7 +318,9 @@ export function useWealthData(api, householdId) {
           api.get(`/households/${householdId}/finance/savings/pots`).catch(() => ({ data: [] })),
           api.get(`/households/${householdId}/finance/loans`).catch(() => ({ data: [] })),
           api.get(`/households/${householdId}/finance/credit-cards`).catch(() => ({ data: [] })),
-          api.get(`/households/${householdId}/finance/current-accounts`).catch(() => ({ data: [] })),
+          api
+            .get(`/households/${householdId}/finance/current-accounts`)
+            .catch(() => ({ data: [] })),
         ]);
 
         return {
@@ -355,7 +361,9 @@ export function useBudgetStatusData(api, householdId) {
           api.get(`/households/${householdId}/finance/budget-cycles`).catch(() => ({ data: [] })),
           api.get(`/households/${householdId}/finance/recurring-costs`).catch(() => ({ data: [] })),
           api.get(`/households/${householdId}/finance/credit-cards`).catch(() => ({ data: [] })),
-          api.get(`/households/${householdId}/finance/current-accounts`).catch(() => ({ data: [] })),
+          api
+            .get(`/households/${householdId}/finance/current-accounts`)
+            .catch(() => ({ data: [] })),
           api.get(`/system/holidays`).catch(() => ({ data: [] })),
         ]);
 

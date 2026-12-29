@@ -11,15 +11,28 @@ import {
 } from '@mui/joy';
 import CreditCard from '@mui/icons-material/CreditCard';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useCreditCards } from '../../hooks/useFinanceData';
 
 export default function CreditCardWidget({ api, household }) {
-  const { data: cards = [], isLoading: loading } = useCreditCards(api, household?.id);
+  const {
+    data: cards = [],
+    isLoading: loading,
+    isError,
+    error,
+  } = useCreditCards(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Credit Cards" icon={<CreditCard />} color="danger">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Credit Cards" icon={<CreditCard />} color="danger">
+        <WidgetErrorState error={error} label="credit cards" />
       </WidgetWrapper>
     );
 

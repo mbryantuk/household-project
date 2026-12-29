@@ -14,6 +14,10 @@ export default function AppHeader({ title, description, endDecorator, sx = {}, .
       sx={{
         mb: 4,
         display: 'flex',
+        // Stack the title above the endDecorator on mobile so a wide decorator
+        // (e.g. finance's Report button + profile Select) can't overflow the
+        // viewport; remains a single space-between row from sm up.
+        flexDirection: { xs: 'column', sm: 'row' },
         justifyContent: 'space-between',
         alignItems: 'flex-start',
         gap: 2,

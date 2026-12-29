@@ -64,14 +64,17 @@ export default function Login({ onLogin, onMfaLogin, onPasskeyLogin }) {
   return (
     <Box
       sx={{
+        // Scroll container: #root is overflow:hidden (app shell), so MFA /
+        // passkey / error states taller than the viewport need page-level
+        // scrolling. margin:auto on the child centers when it fits and stays
+        // reachable when it doesn't (flex centering would clip the top).
         display: 'flex',
         height: '100dvh',
-        alignItems: 'center',
-        justifyContent: 'center',
+        overflowY: 'auto',
         bgcolor: 'background.level1',
       }}
     >
-      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw' }}>
+      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw', margin: 'auto' }}>
         <Typography level="h2" textAlign="center">
           {APP_NAME}
         </Typography>

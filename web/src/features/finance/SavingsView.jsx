@@ -275,7 +275,7 @@ export default function SavingsView({ financialProfileId }) {
       await fetchData();
       setPotId(savingsId, null);
     } catch {
-      alert('Failed to save pot');
+      showNotification('Failed to save pot', 'danger');
     } finally {
       setSubmitting(false);
     }
@@ -319,7 +319,7 @@ export default function SavingsView({ financialProfileId }) {
       await fetchData();
       setAdjustPot(null);
     } catch {
-      alert('Failed to update balance');
+      showNotification('Failed to update balance', 'danger');
     } finally {
       setSubmitting(false);
     }
@@ -346,7 +346,7 @@ export default function SavingsView({ financialProfileId }) {
       fetchData();
       setAdjustAccount(null);
     } catch {
-      alert('Failed to update account balance');
+      showNotification('Failed to update account balance', 'danger');
     } finally {
       setSubmitting(false);
     }
@@ -510,6 +510,7 @@ export default function SavingsView({ financialProfileId }) {
                                 size="sm"
                                 variant="outlined"
                                 color="danger"
+                                aria-label={`Decrease ${pot.name}`}
                                 onClick={() =>
                                   setAdjustPot({ savingsId: acc.id, pot, type: 'remove' })
                                 }
@@ -520,19 +521,25 @@ export default function SavingsView({ financialProfileId }) {
                                 size="sm"
                                 variant="outlined"
                                 color="success"
+                                aria-label={`Increase ${pot.name}`}
                                 onClick={() =>
                                   setAdjustPot({ savingsId: acc.id, pot, type: 'add' })
                                 }
                               >
                                 <Add fontSize="small" />
                               </IconButton>
-                              <IconButton size="sm" onClick={() => setPotId(acc.id, pot.id)}>
+                              <IconButton
+                                size="sm"
+                                onClick={() => setPotId(acc.id, pot.id)}
+                                aria-label={`Edit ${pot.name}`}
+                              >
                                 {' '}
                                 <Edit fontSize="small" />{' '}
                               </IconButton>
                               <IconButton
                                 size="sm"
                                 color="danger"
+                                aria-label={`Delete ${pot.name}`}
                                 onClick={() => handlePotDelete(acc.id, pot.id)}
                               >
                                 {' '}
@@ -678,6 +685,8 @@ export default function SavingsView({ financialProfileId }) {
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(selectedEmoji, isDark),
@@ -685,6 +694,12 @@ export default function SavingsView({ financialProfileId }) {
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPicker({ open: true, type: 'account' })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPicker({ open: true, type: 'account' });
+                  }
+                }}
               >
                 {selectedEmoji}
               </Avatar>
@@ -692,6 +707,7 @@ export default function SavingsView({ financialProfileId }) {
                 size="sm"
                 variant="solid"
                 color="primary"
+                aria-label="Edit emoji"
                 sx={{
                   position: 'absolute',
                   bottom: -4,
@@ -854,6 +870,8 @@ export default function SavingsView({ financialProfileId }) {
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(selectedEmoji, isDark),
@@ -861,6 +879,12 @@ export default function SavingsView({ financialProfileId }) {
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPicker({ open: true, type: 'pot' })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPicker({ open: true, type: 'pot' });
+                  }
+                }}
               >
                 {selectedEmoji}
               </Avatar>
@@ -868,6 +892,7 @@ export default function SavingsView({ financialProfileId }) {
                 size="sm"
                 variant="solid"
                 color="primary"
+                aria-label="Edit emoji"
                 sx={{
                   position: 'absolute',
                   bottom: -4,

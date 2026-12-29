@@ -5,6 +5,7 @@ const { db: defaultDb } = require('../db/index');
 const { users, userProfiles, userSessions, userHouseholds, households } = require('../db/schema');
 const { eq, and, lt } = require('drizzle-orm');
 const { SECRET_KEY } = require('../config');
+const { isPrivateIpLiteral } = require('../utils/ssrf');
 
 /**
  * Helper to finalize login and create session
@@ -117,8 +118,11 @@ async function finalizeLogin(user, req, res, rememberMe = false, dbInstance = nu
     const expiresIn = rememberMe ? '30d' : '24h';
     const token = jwt.sign(tokenPayload, SECRET_KEY, { expiresIn });
 
-    // Item 130: Set HttpOnly, Secure Cookie
-    const isLocal = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
+    // Item 130: Set HttpOnly, Secure Cookie.
+    // The Secure flag is dropped for loopback/LAN requests so the session cookie
+    // works when the app is reached over plain HTTP on a private network (e.g.
+    // http://10.10.2.1:4001); public hostnames still get Secure cookies (HTTPS).
+    const isLocal = req.hostname === 'localhost' || isPrivateIpLiteral(req.hostname);
     res.cookie('hearth_auth', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production' && !isLocal,

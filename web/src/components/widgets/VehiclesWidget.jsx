@@ -12,15 +12,28 @@ import {
 } from '@mui/joy';
 import DirectionsCar from '@mui/icons-material/DirectionsCar';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useHouseholdVehicles } from '../../hooks/useHouseholdData';
 
 export default function VehiclesWidget({ api, household }) {
-  const { data: vehicles = [], isLoading: loading } = useHouseholdVehicles(api, household?.id);
+  const {
+    data: vehicles = [],
+    isLoading: loading,
+    isError,
+    error,
+  } = useHouseholdVehicles(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Vehicles" icon={<DirectionsCar />} color="danger">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Vehicles" icon={<DirectionsCar />} color="danger">
+        <WidgetErrorState error={error} label="vehicles" />
       </WidgetWrapper>
     );
 

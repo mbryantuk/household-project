@@ -16,8 +16,10 @@ import {
 import Fingerprint from '@mui/icons-material/Fingerprint';
 import Delete from '@mui/icons-material/Delete';
 import Add from '@mui/icons-material/Add';
+import { useUI } from '../context/UIContext';
 
 export default function PasskeyManager({ api, showNotification }) {
+  const { confirmAction } = useUI();
   const [passkeys, setPasskeys] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -60,15 +62,20 @@ export default function PasskeyManager({ api, showNotification }) {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm("Remove this passkey? You won't be able to use it to login.")) return;
-    try {
-      await api.delete(`/passkeys/${id}`);
-      setPasskeys((prev) => prev.filter((pk) => pk.id !== id));
-      showNotification('Passkey removed.', 'success');
-    } catch {
-      showNotification('Failed to remove passkey.', 'danger');
-    }
+  const handleDelete = (id) => {
+    confirmAction(
+      'Remove Passkey',
+      "Remove this passkey? You won't be able to use it to login.",
+      async () => {
+        try {
+          await api.delete(`/passkeys/${id}`);
+          setPasskeys((prev) => prev.filter((pk) => pk.id !== id));
+          showNotification('Passkey removed.', 'success');
+        } catch {
+          showNotification('Failed to remove passkey.', 'danger');
+        }
+      }
+    );
   };
 
   return (
@@ -121,6 +128,7 @@ export default function PasskeyManager({ api, showNotification }) {
               color="danger"
               variant="plain"
               onClick={() => handleDelete(pk.id)}
+              aria-label="Delete passkey"
             >
               <Delete />
             </IconButton>

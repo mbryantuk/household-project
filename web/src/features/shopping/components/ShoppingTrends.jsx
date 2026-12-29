@@ -25,6 +25,12 @@ export default function ShoppingTrends({ api, householdId }) {
   const [loading, setLoading] = useState(true);
 
   const fetchTrends = useCallback(async () => {
+    if (!householdId) {
+      // No household in context yet — skip the fetch instead of hitting
+      // /households/undefined/... which the server rejects with a 400.
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/households/${householdId}/shopping-list?all=true`);

@@ -51,7 +51,7 @@ import {
 } from '@mui/icons-material';
 
 import { useLocation, useNavigate, NavLink, useSearchParams } from 'react-router-dom';
-import { isToday, parseISO } from 'date-fns';
+import { isToday, parseISO, startOfWeek, format } from 'date-fns';
 import { getEmojiColor } from '../utils/colors';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -293,8 +293,9 @@ export default function NavSidebar({
 
   const enabledModules = useMemo(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];
@@ -401,7 +402,14 @@ export default function NavSidebar({
   const handleQuickShopAdd = async (e) => {
     if (e.key === 'Enter' && quickShopItem.trim()) {
       try {
-        await api.post(`/households/${household.id}/shopping`, { name: quickShopItem });
+        // The shopping list is week-scoped: items are filed under the current
+        // week's Monday. POST to /shopping-list (there is no /shopping route) and
+        // send week_start, otherwise the item is invisible in the week view.
+        const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+        await api.post(`/households/${household.id}/shopping-list`, {
+          name: quickShopItem,
+          week_start: weekStart,
+        });
         setQuickShopItem('');
         if (location.pathname.includes('/shopping')) {
           navigate(location.pathname, { replace: true });
@@ -487,9 +495,18 @@ export default function NavSidebar({
                 variant="soft"
                 color="primary"
                 size="lg"
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   navigate(`/household/${household.id}/dashboard`);
                   setHoveredCategory(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/household/${household.id}/dashboard`);
+                    setHoveredCategory(null);
+                  }
                 }}
                 onMouseEnter={() => !isMobile && setHoveredCategory('dashboard')}
                 sx={{
@@ -765,6 +782,7 @@ export default function NavSidebar({
               variant={isPinned ? 'solid' : 'plain'}
               color={isPinned ? 'primary' : 'neutral'}
               onClick={togglePin}
+              aria-label={isPinned ? 'Unpin sidebar' : 'Pin sidebar'}
             >
               {isPinned ? <PushPin /> : <PushPinOutlined />}
             </IconButton>
@@ -937,6 +955,7 @@ export default function NavSidebar({
                         size="sm"
                         variant="plain"
                         color="danger"
+                        aria-label={`Delete ${p.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteProfile(p.id);
@@ -1218,6 +1237,7 @@ export default function NavSidebar({
                 <IconButton
                   variant="outlined"
                   onClick={() => setEmojiPickerOpen(true)}
+                  aria-label="Choose profile emoji"
                   sx={{ width: 48, height: 48, fontSize: '1.5rem' }}
                 >
                   {newProfileEmoji}

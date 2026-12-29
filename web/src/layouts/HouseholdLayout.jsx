@@ -11,6 +11,7 @@ import {
   Avatar,
   AvatarGroup,
   Tooltip,
+  useColorScheme,
 } from '@mui/joy';
 import HomeIcon from '@mui/icons-material/Home';
 import EventIcon from '@mui/icons-material/Event';
@@ -40,9 +41,18 @@ const MenuTile = ({ icon, label, to, onClick, sx = {} }) => {
   const navigate = useNavigate();
   return (
     <Box
+      role="button"
+      tabIndex={0}
       onClick={() => {
         if (to) navigate(to);
         if (onClick) onClick();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (to) navigate(to);
+          if (onClick) onClick();
+        }
       }}
       sx={{
         display: 'flex',
@@ -60,6 +70,11 @@ const MenuTile = ({ icon, label, to, onClick, sx = {} }) => {
         },
         '&:active': {
           transform: 'scale(0.95)',
+        },
+        '&:focus-visible': {
+          outline: '2px solid',
+          outlineColor: 'primary.solidBg',
+          outlineOffset: 2,
         },
         transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
         ...sx,
@@ -107,11 +122,13 @@ export default function HouseholdLayout({
   vehicles = [],
   fetchVehicles,
   user,
-  isDark,
   showNotification,
   confirmAction,
 
   onUpdateProfile,
+  themeId,
+  onThemeChange,
+  onPreviewTheme,
   onLogout,
   installPrompt,
   onInstall,
@@ -121,6 +138,12 @@ export default function HouseholdLayout({
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // isDark used to be a prop that AppInner never passed, so the outlet context
+  // provided isDark: undefined and ~15 views rendered light-mode styling in dark
+  // mode. Derive it from the active color scheme instead.
+  const { mode } = useColorScheme();
+  const isDark = mode === 'dark';
 
   const activeUsers = usePresence(api, id, user);
 
@@ -239,14 +262,22 @@ export default function HouseholdLayout({
             boxShadow: 'sm',
           }}
         >
-          <IconButton variant="plain" onClick={() => navigate(-1)} size="sm">
+          <IconButton variant="plain" aria-label="Go back" onClick={() => navigate(-1)} size="sm">
             <ChevronLeft />
           </IconButton>
 
           <Stack direction="row" alignItems="center" spacing={1}>
             <Typography
               level="title-md"
+              role="button"
+              tabIndex={0}
               onClick={() => navigate('dashboard')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate('dashboard');
+                }
+              }}
               sx={{
                 fontWeight: 'bold',
                 letterSpacing: '1px',
@@ -267,7 +298,12 @@ export default function HouseholdLayout({
             </AvatarGroup>
           </Stack>
 
-          <IconButton variant="plain" onClick={() => setNotificationOpen(true)} size="sm">
+          <IconButton
+            variant="plain"
+            aria-label="Open notifications"
+            onClick={() => setNotificationOpen(true)}
+            size="sm"
+          >
             <Badge color="danger" size="sm" invisible={!badgeCount}>
               <Box component="span" sx={{ fontSize: '1.2rem' }}>
                 🔔
@@ -303,12 +339,16 @@ export default function HouseholdLayout({
               confirmAction,
               onUpdateProfile,
               household: household,
+              themeId,
+              onThemeChange,
+              onPreviewTheme,
+              onSelectHousehold,
             }}
           />
         </Box>
 
         <Box sx={{ display: { xs: 'none', md: 'block' } }}>
-          <UtilityBar />
+          <UtilityBar onUpdateProfile={onUpdateProfile} />
         </Box>
 
         <ScrollToTop scrollRef={scrollRef} />
@@ -336,7 +376,15 @@ export default function HouseholdLayout({
           <Stack
             alignItems="center"
             spacing={0.5}
+            role="button"
+            tabIndex={0}
             onClick={() => navigate('dashboard')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                navigate('dashboard');
+              }
+            }}
             sx={{
               flex: 1,
               cursor: 'pointer',
@@ -361,9 +409,18 @@ export default function HouseholdLayout({
           <Stack
             alignItems="center"
             spacing={0.5}
+            role="button"
+            tabIndex={0}
             onClick={() => {
               setActiveMenu('switch');
               setDrawerOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveMenu('switch');
+                setDrawerOpen(true);
+              }
             }}
             sx={{ flex: 1, cursor: 'pointer' }}
           >
@@ -376,9 +433,18 @@ export default function HouseholdLayout({
           <Stack
             alignItems="center"
             spacing={0.5}
+            role="button"
+            tabIndex={0}
             onClick={() => {
               setActiveMenu('main');
               setDrawerOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveMenu('main');
+                setDrawerOpen(true);
+              }
             }}
             sx={{ flex: 1, cursor: 'pointer' }}
           >
@@ -516,36 +582,6 @@ export default function HouseholdLayout({
 
           {activeMenu === 'main' && (
             <>
-              <Typography level="title-lg" sx={{ mt: 2, mb: 1 }}>
-                Tools
-              </Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1 }}>
-                <MenuTile
-                  icon={<NoteAlt />}
-                  label="Notes"
-                  to="tools/notes"
-                  onClick={() => setDrawerOpen(false)}
-                />
-                <MenuTile
-                  icon={<Calculate />}
-                  label="Calc"
-                  to="tools/calculator"
-                  onClick={() => setDrawerOpen(false)}
-                />
-                <MenuTile
-                  icon={<AccountBalance />}
-                  label="Finance"
-                  to="tools/finance"
-                  onClick={() => setDrawerOpen(false)}
-                />
-                <MenuTile
-                  icon={<Payments />}
-                  label="Tax"
-                  to="tools/tax"
-                  onClick={() => setDrawerOpen(false)}
-                />
-              </Box>
-
               <Typography level="title-lg" sx={{ mt: 2, mb: 1 }}>
                 Admin
               </Typography>

@@ -16,7 +16,12 @@ export default function NotificationHistoryView() {
   const [filterQuery, setFilterQuery] = useState('');
 
   // 1. Fetch All Notifications (including read ones)
-  const { data: notifications = [], isLoading } = useQuery({
+  const {
+    data: notifications = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['households', householdId, 'notification-history'],
     queryFn: () =>
       api.get(`/households/${householdId}/notifications/all`).then((res) => res.data || []),
@@ -50,7 +55,12 @@ export default function NotificationHistoryView() {
             onChange={(e) => setFilterQuery(e.target.value)}
             endDecorator={
               filterQuery && (
-                <IconButton size="sm" variant="plain" onClick={() => setFilterQuery('')}>
+                <IconButton
+                  size="sm"
+                  variant="plain"
+                  aria-label="Clear filter"
+                  onClick={() => setFilterQuery('')}
+                >
                   <Clear />
                 </IconButton>
               )
@@ -60,7 +70,7 @@ export default function NotificationHistoryView() {
         }
       />
 
-      <Sheet variant="outlined" sx={{ borderRadius: 'md', overflow: 'hidden', mt: 3 }}>
+      <Sheet variant="outlined" sx={{ borderRadius: 'md', overflowX: 'auto', mt: 3 }}>
         <Table hoverRow stickyHeader>
           <thead>
             <tr>
@@ -107,8 +117,10 @@ export default function NotificationHistoryView() {
             {filtered.length === 0 && !isLoading && (
               <tr>
                 <td colSpan={5} style={{ textAlign: 'center', padding: '40px' }}>
-                  <Typography level="body-sm" color="neutral">
-                    No history found.
+                  <Typography level="body-sm" color={isError ? 'danger' : 'neutral'}>
+                    {isError
+                      ? `Could not load notifications: ${error?.message || 'unknown error'}`
+                      : 'No history found.'}
                   </Typography>
                 </td>
               </tr>

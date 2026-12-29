@@ -21,7 +21,12 @@ export default function ActivityAnalytics() {
   const { api, household } = useOutletContext();
   const householdId = household?.id;
 
-  const { data: stats, isLoading } = useQuery({
+  const {
+    data: stats,
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['households', householdId, 'activity-stats'],
     queryFn: () => api.get(`/households/${householdId}/stats/activity`).then((res) => res.data),
     enabled: !!householdId,
@@ -33,6 +38,16 @@ export default function ActivityAnalytics() {
         <CircularProgress />
       </Box>
     );
+
+  if (isError) {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography level="body-md" color="danger">
+          Could not load activity stats: {error?.message || 'unknown error'}
+        </Typography>
+      </Box>
+    );
+  }
 
   if (!stats || !stats.data?.length) {
     return (

@@ -9,7 +9,10 @@ class ShoppingService {
     this.repository = repository;
   }
 
-  async listItems(householdId) {
+  async listItems(householdId, weekStart = null) {
+    if (weekStart) {
+      return await this.repository.listByHouseholdIdAndWeek(householdId, weekStart);
+    }
     return await this.repository.listByHouseholdId(householdId);
   }
 
@@ -20,7 +23,7 @@ class ShoppingService {
       category: data.category,
       quantity: data.quantity,
       estimatedCost: data.estimated_cost,
-      weekStart: data.weekStart,
+      weekStart: data.week_start || data.weekStart,
       isChecked: data.isChecked || false,
     });
     return await this.repository.save(item);
@@ -48,8 +51,8 @@ class ShoppingService {
     return await this.repository.delete(id, householdId);
   }
 
-  async clearChecked(householdId) {
-    return await this.repository.clearChecked(householdId);
+  async clearChecked(householdId, weekStart = null) {
+    return await this.repository.clearChecked(householdId, weekStart);
   }
 
   async bulkAction(householdId, actions) {

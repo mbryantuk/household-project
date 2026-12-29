@@ -43,7 +43,12 @@ export default function WasteView() {
   const householdId = household?.id;
 
   const fetchCollections = useCallback(async () => {
-    if (!householdId) return;
+    if (!householdId) {
+      // No household in context yet — clear the loading gate so the page
+      // renders (empty) instead of hanging on the spinner forever.
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/households/${householdId}/utilities/waste`);
@@ -140,6 +145,48 @@ export default function WasteView() {
       </Box>
 
       <Grid container spacing={2}>
+        {collections.length === 0 && (
+          <Grid xs={12}>
+            <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+              <Box
+                sx={{
+                  width: 80,
+                  height: 80,
+                  borderRadius: '50%',
+                  bgcolor: 'background.level1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <DeleteSweep sx={{ fontSize: 40, color: 'neutral.400' }} />
+              </Box>
+              <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                No Collection Schedules
+              </Typography>
+              <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                Track your bin collection days and recycling schedules so you never miss a pickup.
+              </Typography>
+              {isAdmin && (
+                <Button
+                  variant="soft"
+                  color="primary"
+                  startDecorator={<Add />}
+                  onClick={() => {
+                    setEditItem({});
+                    setIsNew(true);
+                  }}
+                  sx={{ mt: 1 }}
+                >
+                  Add Your First Collection
+                </Button>
+              )}
+              <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                💡 Tip: Add each bin type (general, recycling, garden) with its collection day.
+              </Typography>
+            </Stack>
+          </Grid>
+        )}
         {collections.map((c) => (
           <Grid xs={12} sm={6} md={4} key={c.id}>
             <Card
@@ -178,6 +225,7 @@ export default function WasteView() {
                     <IconButton
                       size="sm"
                       variant="plain"
+                      aria-label={`Edit ${c.waste_type}`}
                       onClick={() => {
                         setEditItem(c);
                         setIsNew(false);
@@ -189,6 +237,7 @@ export default function WasteView() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${c.waste_type}`}
                       onClick={() => handleDelete(c.id)}
                     >
                       <Delete />

@@ -172,7 +172,11 @@ export default function HouseholdSelector({
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        // Scroll container: #root is overflow:hidden (app shell) and this page
+        // grows with the number of households — without it, long lists are
+        // clipped with no way to scroll on mobile.
+        height: '100dvh',
+        overflowY: 'auto',
         bgcolor: 'background.body',
         backgroundImage:
           'radial-gradient(circle at 50% 50%, var(--joy-palette-primary-softBg) 0%, var(--joy-palette-background-body) 100%)',
@@ -194,6 +198,8 @@ export default function HouseholdSelector({
             <Grid key={hh.id} xs={12} sm={6} md={4}>
               <Card
                 variant="outlined"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Card-padding': '24px',
                   cursor: 'pointer',
@@ -205,6 +211,12 @@ export default function HouseholdSelector({
                   },
                 }}
                 onClick={() => handleSelect(hh)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelect(hh);
+                  }
+                }}
               >
                 <AspectRatio
                   ratio="1"
@@ -240,6 +252,7 @@ export default function HouseholdSelector({
                           variant="soft"
                           color="primary"
                           size="sm"
+                          aria-label={`Export ${hh.name}`}
                           onClick={(e) => handleExportHousehold(e, hh)}
                         >
                           <FileDownload />
@@ -250,6 +263,7 @@ export default function HouseholdSelector({
                           variant="soft"
                           color="primary"
                           size="sm"
+                          aria-label={`Export ${hh.name} as JSON`}
                           onClick={(e) => handleExportJSON(e, hh)}
                         >
                           <DataObject />
@@ -260,6 +274,7 @@ export default function HouseholdSelector({
                           variant="soft"
                           color="danger"
                           size="sm"
+                          aria-label={`Delete ${hh.name}`}
                           onClick={(e) => handleDeleteHousehold(e, hh)}
                         >
                           <DeleteForever />
@@ -273,6 +288,7 @@ export default function HouseholdSelector({
                         variant="soft"
                         color="danger"
                         size="sm"
+                        aria-label={`Leave ${hh.name}`}
                         onClick={(e) => handleLeaveHousehold(e, hh)}
                       >
                         <ExitToApp />
@@ -297,6 +313,8 @@ export default function HouseholdSelector({
           <Grid xs={12} sm={6} md={4}>
             <Card
               variant="dashed"
+              role="button"
+              tabIndex={0}
               sx={{
                 '--Card-padding': '24px',
                 height: '100%',
@@ -307,11 +325,18 @@ export default function HouseholdSelector({
                 '&:hover': { bgcolor: 'background.level2', borderColor: 'primary.outlinedBorder' },
               }}
               onClick={() => setIsModalOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsModalOpen(true);
+                }
+              }}
             >
               <IconButton
                 variant="soft"
                 color="neutral"
                 size="lg"
+                aria-label="Create household"
                 sx={{ borderRadius: '50%', mb: 2 }}
               >
                 <Add />

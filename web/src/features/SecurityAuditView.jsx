@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Box, Typography, Chip, Stack, Card, Tooltip } from '@mui/joy';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { Security, History } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { getRelativeTime } from '../utils/date';
@@ -14,7 +15,12 @@ import VirtualList from '../components/ui/VirtualList';
  * Item 249: Frontend List Virtualization (via AppTable DataGrid for desktop, VirtualList for mobile)
  */
 export default function SecurityAuditView({ api, householdId }) {
-  const { data: logs = [], isLoading } = useQuery({
+  const {
+    data: logs = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['audit-logs', householdId],
     queryFn: async () => {
       const res = await api.get(`/admin/audit-logs?householdId=${householdId}`);
@@ -80,6 +86,11 @@ export default function SecurityAuditView({ api, householdId }) {
     []
   );
 
+  // Mount only the active breakpoint's view. Rendering both and hiding one with
+  // CSS leaves the hidden DataGrid measured at 0px height on mobile, which logs
+  // a MUI X useResizeContainer console warning.
+  const isDesktop = useMediaQuery((theme) => theme.breakpoints.up('md'));
+
   return (
     <ModuleContainer>
       <Box sx={{ mb: 2 }}>
@@ -91,34 +102,42 @@ export default function SecurityAuditView({ api, householdId }) {
         </Typography>
       </Box>
 
-      {/* Desktop View: DataGrid (Virtualized) */}
-      <Card variant="soft" sx={{ p: 0, overflow: 'hidden', display: { xs: 'none', md: 'block' } }}>
-        <AppTable rows={logs} columns={columns} loading={isLoading} getRowId={(row) => row.id} />
-      </Card>
+      {isError && (
+        <Card variant="soft" color="danger" sx={{ p: 2, mb: 2 }}>
+          <Typography level="body-sm">
+            Could not load audit logs: {error?.message || 'unknown error'}
+          </Typography>
+        </Card>
+      )}
 
-      {/* Mobile View: VirtualList */}
-      <Box sx={{ display: { xs: 'block', md: 'none' } }}>
-        <VirtualList
-          data={logs}
-          height={600}
-          itemContent={(index, log) => (
-            <Card variant="outlined" sx={{ mb: 1, p: 2 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Chip variant="soft" color="primary" size="sm" startDecorator={<History />}>
-                  {log.action}
-                </Chip>
-                <Typography level="body-xs">{getRelativeTime(log.createdAt)}</Typography>
-              </Stack>
-              <Typography level="body-sm" sx={{ mt: 1, textTransform: 'capitalize' }}>
-                {log.entityType} (User #{log.userId})
-              </Typography>
-              <Typography level="body-xs" color="neutral">
-                {log.ipAddress}
-              </Typography>
-            </Card>
-          )}
-        />
-      </Box>
+      {isDesktop ? (
+        <Card variant="soft" sx={{ p: 0, overflow: 'hidden' }}>
+          <AppTable rows={logs} columns={columns} loading={isLoading} getRowId={(row) => row.id} />
+        </Card>
+      ) : (
+        <Box>
+          <VirtualList
+            data={logs}
+            height={600}
+            itemContent={(index, log) => (
+              <Card variant="outlined" sx={{ mb: 1, p: 2 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Chip variant="soft" color="primary" size="sm" startDecorator={<History />}>
+                    {log.action}
+                  </Chip>
+                  <Typography level="body-xs">{getRelativeTime(log.createdAt)}</Typography>
+                </Stack>
+                <Typography level="body-sm" sx={{ mt: 1, textTransform: 'capitalize' }}>
+                  {log.entityType} (User #{log.userId})
+                </Typography>
+                <Typography level="body-xs" color="neutral">
+                  {log.ipAddress}
+                </Typography>
+              </Card>
+            )}
+          />
+        </Box>
+      )}
     </ModuleContainer>
   );
 }

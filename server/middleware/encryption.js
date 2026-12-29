@@ -1,4 +1,5 @@
 const { encrypt, decrypt, isEncrypted } = require('../services/crypto');
+const { AppError } = require('@hearth/shared');
 
 /**
  * Map of tables and fields that should be encrypted at rest.
@@ -67,8 +68,20 @@ const autoEncrypt = (tableName) => (req, res, next) => {
     if (!value) return;
 
     if (field === 'metadata') {
-      // Special handling for metadata JSON
-      let data = typeof value === 'string' ? JSON.parse(value) : value;
+      // Special handling for metadata JSON. A plain (non-JSON) string would make
+      // JSON.parse throw a SyntaxError inside the middleware → uncaught → 500.
+      // Reject it as invalid input (400) instead, matching decryptData's
+      // tolerance-on-read by never letting malformed metadata reach the column.
+      let data;
+      if (typeof value === 'string') {
+        try {
+          data = JSON.parse(value);
+        } catch (e) {
+          throw new AppError('Invalid metadata: expected a JSON object or JSON string', 400);
+        }
+      } else {
+        data = value;
+      }
       data = processDeep(data, true);
       req.body[field] = JSON.stringify(data);
     } else if (!isEncrypted(value)) {

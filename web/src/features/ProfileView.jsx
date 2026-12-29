@@ -32,6 +32,7 @@ export default function ProfileView() {
   // Password Change State
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [passwordData, setPasswordData] = useState({
+    currentPassword: '',
     newPassword: '',
     confirmPassword: '',
   });
@@ -47,8 +48,9 @@ export default function ProfileView() {
   useEffect(() => {
     if (user) {
       setFormData({
-        first_name: user.first_name || '',
-        last_name: user.last_name || '',
+        // Login returns first_name (snake); checkAuth returns firstName (camel).
+        first_name: user.firstName ?? user.first_name ?? '',
+        last_name: user.lastName ?? user.last_name ?? '',
         email: user.email || '',
         avatar: user.avatar || '👤',
       });
@@ -58,7 +60,14 @@ export default function ProfileView() {
   const handleSave = async (e) => {
     e.preventDefault();
     try {
-      await onUpdateProfile(formData);
+      // formData keys are snake_case (form field names); PUT /auth/profile
+      // expects camelCase, so map before sending.
+      await onUpdateProfile({
+        firstName: formData.first_name,
+        lastName: formData.last_name,
+        email: formData.email,
+        avatar: formData.avatar,
+      });
       setIsEditing(false);
       showNotification('Profile updated successfully', 'success');
     } catch {
@@ -74,9 +83,14 @@ export default function ProfileView() {
 
     setIsSavingPassword(true);
     try {
-      await onUpdateProfile({ password: passwordData.newPassword });
+      // The backend requires currentPassword to set a new password (400 otherwise);
+      // sending only `password` made every change fail yet still toast success.
+      await onUpdateProfile({
+        currentPassword: passwordData.currentPassword,
+        password: passwordData.newPassword,
+      });
       setIsPasswordModalOpen(false);
-      setPasswordData({ newPassword: '', confirmPassword: '' });
+      setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
       showNotification('Password changed successfully', 'success');
     } catch (err) {
       const msg = err.response?.data?.error || 'Failed to change password';
@@ -108,6 +122,8 @@ export default function ProfileView() {
               <Box sx={{ position: 'relative' }}>
                 <Avatar
                   size="lg"
+                  role="button"
+                  tabIndex={0}
                   sx={{
                     '--Avatar-size': '120px',
                     fontSize: '3rem',
@@ -117,6 +133,12 @@ export default function ProfileView() {
                     '&:hover': { transform: 'scale(1.05)' },
                   }}
                   onClick={() => setEmojiPickerOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setEmojiPickerOpen(true);
+                    }
+                  }}
                 >
                   {formData.avatar}
                 </Avatar>
@@ -124,6 +146,7 @@ export default function ProfileView() {
                   size="sm"
                   variant="solid"
                   color="primary"
+                  aria-label="Change avatar"
                   sx={{
                     position: 'absolute',
                     bottom: 0,
@@ -238,6 +261,17 @@ export default function ProfileView() {
           </DialogContent>
           <form onSubmit={handleChangePassword}>
             <Stack spacing={2} sx={{ mt: 1 }}>
+              <FormControl required>
+                <FormLabel>Current Password</FormLabel>
+                <Input
+                  type="password"
+                  placeholder="••••••••"
+                  value={passwordData.currentPassword}
+                  onChange={(e) =>
+                    setPasswordData({ ...passwordData, currentPassword: e.target.value })
+                  }
+                />
+              </FormControl>
               <FormControl required>
                 <FormLabel>New Password</FormLabel>
                 <Input

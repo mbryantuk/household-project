@@ -16,7 +16,7 @@ const { ALLOWED_ORIGINS, SECRET_KEY } = require('./config');
 require('./services/crypto');
 
 // Middleware & Utilities
-const { apiLimiter, authLimiter, sensitiveLimiter } = require('./middleware/rate_limiter');
+const { apiLimiter, authLimiter } = require('./middleware/rate_limiter');
 const deepSanitize = require('./middleware/sanitize');
 const idempotency = require('./middleware/idempotency');
 const dryRun = require('./middleware/dryRun');
@@ -72,6 +72,12 @@ app.use(
         connectSrc: ["'self'", 'https://*'],
         frameSrc: ["'self'"],
         workerSrc: ["'self'", 'blob:'],
+        // Helmet's default adds `upgrade-insecure-requests`, which rewrites every
+        // HTTP subresource URL to HTTPS. Over the plain-HTTP LAN deployment
+        // (http://10.10.2.1:4001) that makes the JS/CSS bundles fail with
+        // ERR_SSL_PROTOCOL_ERROR -> blank white screen. All assets here are
+        // same-origin or already HTTPS, so the directive has no upside; disable it.
+        upgradeInsecureRequests: null,
       },
     },
     crossOriginEmbedderPolicy: false,
@@ -99,42 +105,61 @@ if (fs.existsSync(frontendPath)) {
 
 // 🔐 3. API GLOBAL MIDDLEWARE
 const allowedOrigins = ALLOWED_ORIGINS.split(',').map((o) => o.trim());
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // 1. Allow same-origin (no origin header)
-      if (!origin) return callback(null, true);
 
-      // 2. Allow whitelisted origins
-      if (
-        allowedOrigins.indexOf(origin) !== -1 ||
-        allowedOrigins.includes('*') ||
-        process.env.NODE_ENV === 'test'
-      ) {
-        return callback(null, true);
+const corsHandler = cors({
+  origin: (origin, callback) => {
+    // 1. Allow same-origin (no origin header)
+    if (!origin) return callback(null, true);
+
+    // 2. Allow whitelisted origins
+    if (
+      allowedOrigins.indexOf(origin) !== -1 ||
+      allowedOrigins.includes('*') ||
+      process.env.NODE_ENV === 'test'
+    ) {
+      return callback(null, true);
+    }
+
+    // 3. Same-site fallback
+    try {
+      const url = new URL(origin);
+      if (url.hostname === 'hearthstone.mbryantuk.uk') return callback(null, true);
+    } catch (e) {}
+
+    callback(new Error('Not allowed by CORS'));
+  },
+  methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'x-api-version',
+    'x-household-id',
+    'x-dry-run',
+    'idempotency-key',
+  ],
+  credentials: true,
+  exposedHeaders: ['x-api-version'],
+});
+
+// Same-origin requests — e.g. a browser on the LAN POSTing to
+// http://10.10.2.1:4001 — still send an Origin header, which is not in the
+// allowlist and would otherwise be rejected with a 500. Such requests are
+// same-origin by definition (Origin host === Host header) and need no CORS
+// enforcement, so skip the CORS middleware for them. Everything else (genuinely
+// cross-origin requests) goes through corsHandler, which enforces the allowlist.
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      if (new URL(origin).host === req.headers.host) {
+        return next();
       }
-
-      // 3. Same-site fallback
-      try {
-        const url = new URL(origin);
-        if (url.hostname === 'hearthstone.mbryantuk.uk') return callback(null, true);
-      } catch (e) {}
-
-      callback(new Error('Not allowed by CORS'));
-    },
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'x-api-version',
-      'x-household-id',
-      'x-dry-run',
-      'idempotency-key',
-    ],
-    credentials: true,
-    exposedHeaders: ['x-api-version'],
-  })
-);
+    } catch {
+      // Malformed Origin header — fall through to the CORS middleware.
+    }
+  }
+  corsHandler(req, res, next);
+});
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -169,6 +194,7 @@ const apiRouters = [
   { path: '/households/:hhId/details', router: detailsRoutes },
   { path: '/households/:hhId/meals', router: mealRoutes },
   { path: '/households/:hhId/shopping-list', router: shoppingRoutes },
+  { path: '/households/:hhId/shopping-list/schedules', router: shoppingScheduleRoutes },
   { path: '/households/:hhId/notifications', router: notificationRoutes },
   { path: '/households/:hhId/utilities', router: utilityRoutes },
   { path: '/households/:hhId/transactions', router: transactionRoutes },
@@ -182,8 +208,17 @@ const apiRouters = [
   { path: '/export', router: require('./routes/export') },
 ];
 
+// SECURITY: Apply rate limiters to all API routes
+// Auth routes get stricter limits, sensitive operations get even stricter
 apiRouters.forEach((r) => {
-  app.use(`/api${r.path}`, r.router);
+  let limiter = apiLimiter; // Default: general API limiter
+
+  // Stricter limits for auth routes
+  if (r.path === '/auth' || r.path === '/passkeys') {
+    limiter = authLimiter;
+  }
+
+  app.use(`/api${r.path}`, limiter, r.router);
 });
 
 // Public / Unauthenticated routes

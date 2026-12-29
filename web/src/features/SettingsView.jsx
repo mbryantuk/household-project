@@ -9,6 +9,7 @@ import {
   Sheet,
   Divider,
   Button,
+  Stack,
   ListItemButton,
   ListItemDecorator,
 } from '@mui/joy';
@@ -36,9 +37,19 @@ export default function SettingsView() {
   const tabParam = parseInt(queryParams.get('tab')) || 0;
 
   const { user, household } = useHousehold();
-  const isAdmin = user?.role === 'admin';
+  // Admin Tools is a SYSTEM-admin feature (its /admin/* endpoints require
+  // systemRole === 'admin'), so gate on the system role — a first-time
+  // registrant also holds the household 'admin' role but not system admin.
+  // system_role only exists right after login; checkAuth replaces user with the
+  // backend's camelCase systemRole, so accept either to keep the tab visible.
+  const isSystemAdmin = (user?.systemRole ?? user?.system_role) === 'admin';
 
   const handleTabChange = (e, val) => {
+    // Prevent non-system-admins from accessing Admin Tools tab
+    if (val === 5 && !isSystemAdmin) {
+      navigate('?tab=0', { replace: true });
+      return;
+    }
     navigate(`?tab=${val}`, { replace: true });
   };
 
@@ -185,7 +196,7 @@ export default function SettingsView() {
                 <Code sx={{ mr: 2 }} /> API & Webhooks
               </Tab>
 
-              {isAdmin && (
+              {isSystemAdmin && (
                 <>
                   <Typography
                     level="title-xs"
@@ -228,7 +239,45 @@ export default function SettingsView() {
               <DeveloperSettings />
             </TabPanel>
             <TabPanel value={5} sx={{ p: 0 }}>
-              <AdminSettings />
+              {/* System-admin only: the tab label is gated by isSystemAdmin
+                  above, but this panel still mounts on a direct ?tab=5 visit.
+                  Guard it so a non-system-admin doesn't fire AdminSettings'
+                  /admin/* API calls (403), which also trigger an error haptic
+                  (navigator.vibrate). */}
+              {isSystemAdmin ? (
+                <AdminSettings />
+              ) : (
+                <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+                  <Box
+                    sx={{
+                      width: 64,
+                      height: 64,
+                      borderRadius: '50%',
+                      bgcolor: 'danger.50',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <SettingsIcon sx={{ fontSize: 32, color: 'danger.500' }} />
+                  </Box>
+                  <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                    Access Denied
+                  </Typography>
+                  <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                    You don't have permission to access Admin Tools. This area is restricted to
+                    system administrators.
+                  </Typography>
+                  <Button
+                    variant="soft"
+                    color="neutral"
+                    onClick={() => navigate('?tab=0', { replace: true })}
+                    sx={{ mt: 1 }}
+                  >
+                    Go to Profile Settings
+                  </Button>
+                </Stack>
+              )}
             </TabPanel>
           </Box>
         </Sheet>

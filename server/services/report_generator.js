@@ -68,7 +68,9 @@ async function generateMonthlyReport(householdId, month, year) {
     accounts.forEach((acc) => {
       doc
         .fontSize(10)
-        .text(`${acc.account_name}: £${parseFloat(acc.current_balance).toLocaleString()}`);
+        // Guard against NULL/NaN balances (column is nullable) so the breakdown
+        // renders £0 instead of £NaN — same guard as the summary total above.
+        .text(`${acc.account_name}: £${(parseFloat(acc.current_balance) || 0).toLocaleString()}`);
     });
     doc.moveDown();
 

@@ -1,6 +1,6 @@
 const { dbAll, dbRun, getHouseholdDb } = require('../db');
 const logger = require('../utils/logger');
-const { addDays, format } = require('date-fns');
+const { addDays, format, startOfWeek } = require('date-fns');
 const { v4: uuidv4 } = require('uuid');
 
 /**
@@ -15,6 +15,9 @@ async function populateGroceriesFromMeals(householdId) {
   try {
     const today = format(new Date(), 'yyyy-MM-dd');
     const nextWeek = format(addDays(new Date(), 7), 'yyyy-MM-dd');
+    // File generated items into the current week (Monday). The shopping view
+    // filters by week_start, so items without it are invisible to the user.
+    const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
     // 1. Get planned meals for next 7 days
     const plans = await dbAll(
@@ -45,11 +48,16 @@ async function populateGroceriesFromMeals(householdId) {
 
     if (neededItems.size === 0) return { added: 0 };
 
-    // 3. Get existing shopping items to avoid duplicates
+    // 3. Get existing shopping items to avoid duplicates — scoped to the
+    // CURRENT week only. Auto-generated items are filed into weekStart (the
+    // shopping view filters by week_start), so a stale, never-checked item from
+    // a previous week is invisible to the user and must NOT block the same item
+    // from being added to this week's list. Deduping across all weeks silently
+    // dropped items the user needed.
     const existing = await dbAll(
       db,
-      'SELECT name FROM shopping_items WHERE household_id = ? AND is_checked = 0',
-      [householdId]
+      'SELECT name FROM shopping_items WHERE household_id = ? AND is_checked = 0 AND week_start = ?',
+      [householdId, weekStart]
     );
     const existingNames = new Set(existing.map((i) => i.name.toLowerCase()));
 
@@ -58,8 +66,8 @@ async function populateGroceriesFromMeals(householdId) {
       if (!existingNames.has(itemName)) {
         await dbRun(
           db,
-          'INSERT INTO shopping_items (id, household_id, name, category, quantity, is_checked, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
-          [uuidv4(), householdId, itemName, 'general', '1']
+          'INSERT INTO shopping_items (id, household_id, name, category, quantity, week_start, is_checked, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
+          [uuidv4(), householdId, itemName, 'general', '1', weekStart]
         );
         addedCount++;
       }

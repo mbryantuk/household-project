@@ -9,6 +9,41 @@ const { NotFoundError, AppError } = require('@hearth/shared');
 const response = require('../utils/response');
 
 /**
+ * SECURITY: Whitelist of editable columns for transactions table
+ * Prevents SQL injection via body key interpolation
+ */
+const EDITABLE = [
+  'account_id',
+  'date',
+  'description',
+  'amount',
+  'category',
+  'tags',
+  'is_reconciled',
+  'notes',
+];
+
+/**
+ * Validate the `amount` and `date` fields of a transaction payload (full or
+ * partial). The transactions table has no CHECK/NOT NULL constraints, so
+ * without this SQLite would happily store NaN amounts and unparseable dates
+ * that later break balance math and date sorting. Shared by CREATE, batch
+ * PATCH, and PUT so every write path rejects the same bad input.
+ */
+const validateAmountAndDate = (obj) => {
+  const { amount, date } = obj || {};
+  if (amount !== undefined && amount !== null) {
+    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+    if (!Number.isFinite(numAmount)) {
+      throw new AppError('Invalid transaction amount', 400);
+    }
+  }
+  if (date !== undefined && date !== null && isNaN(new Date(date).getTime())) {
+    throw new AppError('Invalid transaction date', 400);
+  }
+};
+
+/**
  * TRANSACTION LEDGER ROUTER
  * Item 231: Inline Batch Editing support
  */
@@ -43,16 +78,42 @@ router.post(
   async (req, res, next) => {
     try {
       const items = Array.isArray(req.body) ? req.body : [req.body];
+      if (!Array.isArray(items) || items.length === 0) {
+        throw new AppError('No transactions provided', 400);
+      }
+
+      // Validate every item BEFORE inserting anything, so a bad batch fails
+      // atomically instead of half-inserting. The table has no CHECK/NOT NULL
+      // constraints, so without this SQLite would happily store NaN amounts and
+      // unparseable dates that later break balance math and date sorting.
+      for (const item of items) {
+        if (!item || typeof item !== 'object') {
+          throw new AppError('Invalid transaction item', 400);
+        }
+        validateAmountAndDate(item);
+      }
+
       const results = [];
 
       for (const item of items) {
         const { account_id, date, description, amount, category, tags, notes } = item;
+        // Convert tags array to comma-separated string if needed
+        const tagsStr = Array.isArray(tags) ? tags.join(',') : tags;
         const { id: newId } = await dbRun(
           req.tenantDb,
           'INSERT INTO transactions (household_id, account_id, date, description, amount, category, tags, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          [req.hhId, account_id, date, description, amount, category, tags, notes]
+          [req.hhId, account_id, date, description, amount, category, tagsStr, notes]
         );
-        results.push({ id: newId, ...item });
+        results.push({
+          id: newId,
+          account_id,
+          date,
+          description,
+          amount,
+          category,
+          tags: tagsStr,
+          notes,
+        });
       }
 
       await auditLog(
@@ -84,10 +145,25 @@ router.patch(
       if (!ids || !Array.isArray(ids) || !updates)
         throw new AppError('Invalid batch update payload', 400);
 
-      const fields = Object.keys(updates).map((k) => `${k} = ?`);
-      const values = Object.values(updates);
+      // SECURITY: Filter update keys against whitelist to prevent SQL injection
+      const safeUpdates = {};
+      for (const key of EDITABLE) {
+        if (updates[key] !== undefined) {
+          safeUpdates[key] = updates[key];
+        }
+      }
+      // Convert tags array to comma-separated string if needed
+      if (Array.isArray(safeUpdates.tags)) {
+        safeUpdates.tags = safeUpdates.tags.join(',');
+      }
+      // Reject NaN amounts / unparseable dates before they hit the ledger
+      // (the table has no constraints — see validateAmountAndDate).
+      validateAmountAndDate(safeUpdates);
+      const fields = Object.keys(safeUpdates).map((k) => `${k} = ?`);
+      if (fields.length === 0) throw new AppError('Nothing to update', 400);
+      const values = Object.values(safeUpdates);
 
-      const sql = `UPDATE transactions SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE household_id = ? AND id IN (${ids.map(() => '?').join(',')})`;
+      const sql = `UPDATE transactions SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE household_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`;
 
       await dbRun(req.tenantDb, sql, [...values, req.hhId, ...ids]);
 
@@ -116,18 +192,50 @@ router.put(
   useTenantDb,
   async (req, res, next) => {
     try {
-      const updates = { ...req.body };
-      delete updates.id;
-      delete updates.household_id;
+      // SECURITY: Filter body keys against whitelist to prevent SQL injection
+      const updates = {};
+      for (const key of EDITABLE) {
+        if (req.body[key] !== undefined) {
+          updates[key] = req.body[key];
+        }
+      }
+
+      // Convert tags array to comma-separated string if needed
+      if (Array.isArray(updates.tags)) {
+        updates.tags = updates.tags.join(',');
+      }
+      // Reject NaN amounts / unparseable dates before they hit the ledger
+      // (the table has no constraints — see validateAmountAndDate).
+      validateAmountAndDate(updates);
 
       const fields = Object.keys(updates).map((k) => `${k} = ?`);
-      const result = await dbRun(
-        req.tenantDb,
-        `UPDATE transactions SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`,
-        [...Object.values(updates), req.params.id, req.hhId]
-      );
+      if (fields.length === 0) throw new AppError('Nothing to update', 400);
 
-      if (result.changes === 0) throw new NotFoundError('Transaction not found');
+      let sql = `UPDATE transactions SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`;
+      const queryParams = [...Object.values(updates), req.params.id, req.hhId];
+
+      // Optimistic locking: if client sends x-version, check it matches
+      const clientVersion = req.headers['x-version']
+        ? parseInt(req.headers['x-version'], 10)
+        : null;
+      if (clientVersion !== null && !isNaN(clientVersion)) {
+        sql += ` AND version = ?`;
+        queryParams.push(clientVersion);
+      }
+
+      const result = await dbRun(req.tenantDb, sql, queryParams);
+      if (result.changes === 0) {
+        const existing = await dbGet(
+          req.tenantDb,
+          'SELECT version FROM transactions WHERE id = ? AND household_id = ? AND deleted_at IS NULL',
+          [req.params.id, req.hhId]
+        );
+        if (!existing) throw new NotFoundError('Transaction not found');
+        if (clientVersion !== null && existing.version !== clientVersion) {
+          throw new AppError('Version conflict: resource was modified by another user', 409);
+        }
+        throw new NotFoundError('Transaction not found');
+      }
       await invalidateHouseholdCache(req.hhId);
       response.success(res, { message: 'Updated' });
     } catch (err) {

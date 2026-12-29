@@ -46,10 +46,12 @@ class IShoppingRepository {
   }
 
   /**
-   * Clear all checked items for a household.
+   * Clear checked items for a household. When weekStart is provided, only items
+   * for that week are cleared; otherwise all checked items are cleared.
    * @param {number} householdId
+   * @param {string|null} weekStart
    */
-  async clearChecked(householdId) {
+  async clearChecked(householdId, weekStart = null) {
     throw new Error('Method not implemented');
   }
 

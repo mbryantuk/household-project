@@ -47,7 +47,10 @@ export const HouseholdProvider = ({ children, initialHousehold }) => {
     async (updates) => {
       if (!householdId || !api) return;
       try {
-        await api.put(`/households/${householdId}/details`, updates);
+        // Household-level settings live in Postgres `households` and are
+        // updated via PUT /households/:id. (House-level SQLite fields go to
+        // PUT /households/:id/details — see HouseholdDetailsView tenantPayload.)
+        await api.put(`/households/${householdId}`, updates);
         const updated = { ...household, ...updates };
         setHousehold(updated);
         queryClient.invalidateQueries({ queryKey: ['my-households'] });
@@ -68,6 +71,10 @@ export const HouseholdProvider = ({ children, initialHousehold }) => {
       dates,
       vehicles,
       updateSettings,
+      // Alias so views that destructure `onUpdateHousehold` from useHousehold()
+      // (e.g. HouseholdSettings, AdminSettings) get the updater instead of
+      // undefined. Matches the name AppInner passes to HouseholdLayout.
+      onUpdateHousehold: updateSettings,
       householdId,
       api,
       user,

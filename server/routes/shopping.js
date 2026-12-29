@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router({ mergeParams: true });
 const { authenticateToken, requireHouseholdRole } = require('../middleware/auth');
 const { useTenantDb } = require('../middleware/tenant');
+const { dbAll, dbRun } = require('../db');
 const SqliteShoppingRepository = require('../domain/shopping/adapters/SqliteShoppingRepository');
 const ShoppingService = require('../domain/shopping/application/ShoppingService');
 const { getGrocerySuggestions } = require('../services/grocery_intelligence');
@@ -63,7 +64,8 @@ router.get(
   async (req, res, next) => {
     try {
       const service = getShoppingService(req);
-      const items = await service.listItems(req.hhId);
+      const weekStart = req.query.week_start || null;
+      const items = await service.listItems(req.hhId, weekStart);
       const apiItems = items.map(toApiModel);
       const totalEstimated = apiItems.reduce((acc, item) => acc + (item.estimated_cost || 0), 0);
       response.success(res, {
@@ -107,7 +109,11 @@ router.delete(
   async (req, res, next) => {
     try {
       const service = getShoppingService(req);
-      const count = await service.clearChecked(req.hhId);
+      // Scope the clear to a single week when week_start is provided. The UI shows
+      // the current week's checked count and sends week_start; clearing every week
+      // would silently delete checked items the user never saw.
+      const weekStart = req.query.week_start || null;
+      const count = await service.clearChecked(req.hhId, weekStart);
       response.success(res, { message: 'Checked items cleared', count });
     } catch (err) {
       next(err);
@@ -171,6 +177,55 @@ router.delete(
       const deleted = await service.deleteItem(req.params.itemId, req.hhId);
       if (!deleted) throw new NotFoundError('Shopping item not found');
       response.success(res, { message: 'Item deleted' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/households/:id/shopping-list/copy-previous
+ * Copies items from a previous week to a target week
+ */
+router.post(
+  '/copy-previous',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      const { target_week, previous_week } = req.body;
+      if (!target_week || !previous_week) {
+        throw new AppError('target_week and previous_week are required', 400);
+      }
+
+      // Get items from previous week. shopping_items uses hard deletes (no
+      // deleted_at column), so there is nothing to soft-delete-filter here.
+      const previousItems = await dbAll(
+        req.tenantDb,
+        `SELECT * FROM shopping_items
+         WHERE household_id = ? AND week_start = ?`,
+        [req.hhId, previous_week]
+      );
+
+      if (previousItems.length === 0) {
+        return response.success(res, { copiedCount: 0 });
+      }
+
+      // Insert copies into target week
+      let copiedCount = 0;
+      for (const item of previousItems) {
+        await dbRun(
+          req.tenantDb,
+          `INSERT INTO shopping_items
+           (household_id, name, category, quantity, estimated_cost, week_start, is_checked, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP)`,
+          [req.hhId, item.name, item.category, item.quantity, item.estimated_cost, target_week]
+        );
+        copiedCount++;
+      }
+
+      response.success(res, { copiedCount }, null, 201);
     } catch (err) {
       next(err);
     }

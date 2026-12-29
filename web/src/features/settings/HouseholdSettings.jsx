@@ -12,8 +12,9 @@ export default function HouseholdSettings() {
 
   const [enabledModules, setEnabledModules] = useState(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];
@@ -28,7 +29,8 @@ export default function HouseholdSettings() {
 
     setEnabledModules(newModules);
     try {
-      await onUpdateHousehold({ enabled_modules: JSON.stringify(newModules) });
+      // SECURITY: Use camelCase to match API expectation
+      await onUpdateHousehold({ enabledModules: JSON.stringify(newModules) });
     } catch {
       setEnabledModules(enabledModules);
     }
@@ -168,8 +170,8 @@ export default function HouseholdSettings() {
             </Typography>
           </Box>
           <Switch
-            checked={household?.debug_mode === 1}
-            onChange={(e) => onUpdateHousehold({ debug_mode: e.target.checked ? 1 : 0 })}
+            checked={household?.debugMode === 1}
+            onChange={(e) => onUpdateHousehold({ debugMode: e.target.checked ? 1 : 0 })}
             disabled={!isAdmin}
             color="warning"
           />

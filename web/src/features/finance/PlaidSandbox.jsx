@@ -106,7 +106,15 @@ export default function PlaidSandbox({ financialProfileId }) {
                   <Card
                     variant={selectedBank?.id === bank.id ? 'solid' : 'outlined'}
                     color={selectedBank?.id === bank.id ? 'primary' : 'neutral'}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedBank(bank)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedBank(bank);
+                      }
+                    }}
                     sx={{ cursor: 'pointer', p: 2, alignItems: 'center' }}
                   >
                     <Typography level="h2">{bank.emoji}</Typography>

@@ -11,15 +11,23 @@ import {
 } from '@mui/joy';
 import AccountBalance from '@mui/icons-material/AccountBalance';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useCurrentAccounts } from '../../hooks/useFinanceData';
 
 export default function BankingWidget({ api, household }) {
-  const { data = [], isLoading: loading } = useCurrentAccounts(api, household?.id);
+  const { data = [], isLoading: loading, isError, error } = useCurrentAccounts(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Banking" icon={<AccountBalance />} color="success">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Banking" icon={<AccountBalance />} color="success">
+        <WidgetErrorState error={error} label="bank accounts" />
       </WidgetWrapper>
     );
 

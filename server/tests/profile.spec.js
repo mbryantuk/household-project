@@ -18,9 +18,7 @@ describe('Profile API', () => {
       .post('/api/auth/register')
       .send({ householdName: 'Profile Test', email, password });
 
-    const loginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ email, password });
+    const loginRes = await request(app).post('/api/auth/login').send({ email, password });
 
     const data = unwrap(loginRes);
     token = data.token;
@@ -28,14 +26,25 @@ describe('Profile API', () => {
   });
 
   it('should retrieve the user profile with customTheme', async () => {
-    const res = await request(app)
-      .get('/api/auth/profile')
-      .set('Authorization', `Bearer ${token}`);
+    const res = await request(app).get('/api/auth/profile').set('Authorization', `Bearer ${token}`);
 
     expect(res.status).toBe(200);
     const data = unwrap(res);
     expect(data).toHaveProperty('id', userId);
     expect(data.theme).toBeDefined();
+  });
+
+  it('should include the household role in the profile', async () => {
+    const res = await request(app).get('/api/auth/profile').set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const data = unwrap(res);
+    // The frontend relies on user.role for admin checks (EnergyView,
+    // HouseholdSettings, HouseView guest link, etc.). AuthContext.checkAuth
+    // overwrites the user with THIS response on every page load, so role must
+    // be present here or every `user?.role === 'admin'` check fails post-reload.
+    expect(data).toHaveProperty('role');
+    expect(data.role).toBe('admin'); // registering user creates the household
   });
 
   it('should update the user theme', async () => {
@@ -49,7 +58,7 @@ describe('Profile API', () => {
     const profileRes = await request(app)
       .get('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`);
-    
+
     expect(unwrap(profileRes).theme).toBe('midnight');
   });
 
@@ -65,9 +74,10 @@ describe('Profile API', () => {
     const profileRes = await request(app)
       .get('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`);
-    
+
     const data = unwrap(profileRes);
-    const theme = typeof data.customTheme === 'string' ? JSON.parse(data.customTheme) : data.customTheme;
+    const theme =
+      typeof data.customTheme === 'string' ? JSON.parse(data.customTheme) : data.customTheme;
     expect(theme.primary).toBe('#ff0000');
   });
 });

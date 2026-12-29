@@ -36,6 +36,12 @@ router.get('/:hhId/feed.ics', async (req, res) => {
 
     if (!keyData) return res.status(403).send('Invalid or unauthorized API Key');
 
+    // Match the main auth middleware: reject expired keys (this route does its
+    // own lookup, so it must enforce expiry too).
+    if (keyData.expiresAt && keyData.expiresAt < new Date()) {
+      return res.status(403).send('API Key expired');
+    }
+
     const tenantDb = getHouseholdDb(hhId);
     const dates = await dbAll(
       tenantDb,

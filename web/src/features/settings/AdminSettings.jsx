@@ -63,7 +63,7 @@ export default function AdminSettings() {
   const [testResults, setTestResults] = useState([]);
   const [loadingTests, setLoadingTests] = useState(false);
   const [nightlyVersionFilter, setNightlyVersionFilter] = useState(
-    household?.nightly_version_filter || ''
+    household?.nightlyVersionFilter || ''
   );
 
   // Version History State
@@ -426,7 +426,8 @@ export default function AdminSettings() {
                   <Button
                     fullWidth
                     onClick={() =>
-                      onUpdateHousehold({ nightly_version_filter: nightlyVersionFilter })
+                      // camelCase key to match the Drizzle households schema
+                      onUpdateHousehold({ nightlyVersionFilter })
                     }
                   >
                     Save

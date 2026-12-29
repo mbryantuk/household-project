@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DataGrid } from '@mui/x-data-grid';
-import { Box, Sheet } from '@mui/joy';
+import { Box, Sheet, useColorScheme } from '@mui/joy';
+import { ThemeProvider, createTheme } from '@mui/material';
 import StatusBar from './StatusBar';
 
 /**
@@ -17,6 +18,17 @@ export default function AppTable({
   ...props
 }) {
   const [rowSelectionModel, setRowSelectionModel] = useState([]);
+  const { mode } = useColorScheme();
+
+  // DataGrid is a Material UI component and reads its theme from MUI's context.
+  // The app's Joy theme exposes `theme.vars` but lacks the Material
+  // `palette.TableCell` token that DataGrid's root styles (getBorderColor) read,
+  // which throws and trips the ErrorBoundary. Give the grid a proper Material
+  // theme matching the active color mode so its internal styles resolve.
+  const gridTheme = useMemo(
+    () => createTheme({ palette: { mode: mode === 'dark' ? 'dark' : 'light' } }),
+    [mode]
+  );
 
   const selectedRows = useMemo(
     () => rows.filter((r) => rowSelectionModel.includes(r.id)),
@@ -67,18 +79,20 @@ export default function AppTable({
           },
         }}
       >
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          checkboxSelection
-          disableRowSelectionOnClick
-          processRowUpdate={processRowUpdate}
-          onRowSelectionModelChange={setRowSelectionModel}
-          rowSelectionModel={rowSelectionModel}
-          density="compact"
-          {...props}
-        />
+        <ThemeProvider theme={gridTheme}>
+          <DataGrid
+            rows={rows}
+            columns={columns}
+            loading={loading}
+            checkboxSelection
+            disableRowSelectionOnClick
+            processRowUpdate={processRowUpdate}
+            onRowSelectionModelChange={setRowSelectionModel}
+            rowSelectionModel={rowSelectionModel}
+            density="compact"
+            {...props}
+          />
+        </ThemeProvider>
       </Sheet>
       <StatusBar
         count={selectedRows.length > 0 ? selectedRows.length : rows.length}

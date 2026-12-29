@@ -6,11 +6,36 @@ const { autoEncrypt, decryptData } = require('../middleware/encryption');
 const { dbAll, dbGet, dbRun } = require('../db');
 const { NotFoundError, AppError } = require('@hearth/shared');
 const response = require('../utils/response');
+const { invalidateHouseholdCache } = require('../services/cache');
 
 /**
  * GENERIC OBJECT ROUTES (Assets, Vehicles)
  */
 const OBJECT_TABLES = ['assets', 'vehicles'];
+
+// Server-managed columns that clients must never set directly.
+const SERVER_MANAGED = new Set([
+  'id',
+  'household_id',
+  'version',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+]);
+
+// Cache of real column names per table (schema is identical across tenant DBs),
+// so writes can filter out unknown body keys instead of crashing with
+// "no such column". Mirrors the PRAGMA-table_info approach used in details.js.
+const columnCache = {};
+async function getWritableColumns(tenantDb, table) {
+  if (!columnCache[table]) {
+    const rows = await dbAll(tenantDb, `PRAGMA table_info(${table})`, []);
+    columnCache[table] = new Set(rows.map((r) => r.name));
+  }
+  const valid = columnCache[table];
+  // Keep only real columns that the client is allowed to write.
+  return (keys) => keys.filter((k) => valid.has(k) && !SERVER_MANAGED.has(k));
+}
 
 OBJECT_TABLES.forEach((table) => {
   router.get(
@@ -61,13 +86,21 @@ OBJECT_TABLES.forEach((table) => {
     async (req, res, next) => {
       try {
         if (req.isDryRun) return response.success(res, { message: 'Dry run', data: req.body });
-        const keys = Object.keys(req.body);
+        const filterCols = await getWritableColumns(req.tenantDb, table);
+        const keys = filterCols(Object.keys(req.body));
+        if (keys.length === 0) throw new AppError('No writable fields provided', 400);
         const { id: newId } = await dbRun(
           req.tenantDb,
           `INSERT INTO ${table} (household_id, ${keys.join(', ')}, version) VALUES (?, ${keys.map(() => '?').join(', ')}, 1)`,
-          [req.hhId, ...Object.values(req.body)]
+          [req.hhId, ...keys.map((k) => req.body[k])]
         );
-        response.success(res, { id: newId, version: 1, ...req.body }, null, 201);
+        // Only return whitelisted fields, not the entire request body
+        const responseData = { id: newId, version: 1 };
+        keys.forEach((k) => {
+          responseData[k] = req.body[k];
+        });
+        await invalidateHouseholdCache(req.hhId);
+        response.success(res, responseData, null, 201);
       } catch (err) {
         next(err);
       }
@@ -83,21 +116,39 @@ OBJECT_TABLES.forEach((table) => {
     async (req, res, next) => {
       try {
         if (req.isDryRun) return response.success(res, { message: 'Dry run', updates: req.body });
-        const updates = { ...req.body };
-        delete updates.id;
-        delete updates.household_id;
-        delete updates.version;
-
-        const keys = Object.keys(updates);
+        const filterCols = await getWritableColumns(req.tenantDb, table);
+        // filterCols drops unknown keys AND server-managed columns (id/household_id/version).
+        const keys = filterCols(Object.keys(req.body));
         if (keys.length === 0) throw new AppError('Nothing to update', 400);
 
         const fields = keys.map((k) => `${k} = ?`);
-        const result = await dbRun(
-          req.tenantDb,
-          `UPDATE ${table} SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`,
-          [...Object.values(updates), req.params.id, req.hhId]
-        );
-        if (result.changes === 0) throw new NotFoundError(`${table.slice(0, -1)} not found`);
+        let sql = `UPDATE ${table} SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`;
+        const queryParams = [...keys.map((k) => req.body[k]), req.params.id, req.hhId];
+
+        // Optimistic locking: if client sends x-version, check it matches
+        const clientVersion = req.headers['x-version']
+          ? parseInt(req.headers['x-version'], 10)
+          : null;
+        if (clientVersion !== null && !isNaN(clientVersion)) {
+          sql += ` AND version = ?`;
+          queryParams.push(clientVersion);
+        }
+
+        const result = await dbRun(req.tenantDb, sql, queryParams);
+        if (result.changes === 0) {
+          // Check if it's a version conflict or not found
+          const existing = await dbGet(
+            req.tenantDb,
+            `SELECT version FROM ${table} WHERE id = ? AND household_id = ? AND deleted_at IS NULL`,
+            [req.params.id, req.hhId]
+          );
+          if (!existing) throw new NotFoundError(`${table.slice(0, -1)} not found`);
+          if (clientVersion !== null && existing.version !== clientVersion) {
+            throw new AppError('Version conflict: resource was modified by another user', 409);
+          }
+          throw new NotFoundError(`${table.slice(0, -1)} not found`);
+        }
+        await invalidateHouseholdCache(req.hhId);
         response.success(res, { message: 'Updated' });
       } catch (err) {
         next(err);
@@ -118,6 +169,7 @@ OBJECT_TABLES.forEach((table) => {
           [req.params.id, req.hhId]
         );
         if (result.changes === 0) throw new NotFoundError(`${table.slice(0, -1)} not found`);
+        await invalidateHouseholdCache(req.hhId);
         response.success(res, { message: 'Deleted' });
       } catch (err) {
         next(err);

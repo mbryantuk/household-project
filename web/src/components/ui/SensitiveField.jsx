@@ -56,6 +56,7 @@ export default function SensitiveField({ value, maskChar = '•' }) {
           color={isVisible ? 'primary' : 'neutral'}
           onClick={handleToggle}
           disabled={isVerifying}
+          aria-label={isVisible ? 'Hide value' : 'Reveal value'}
         >
           {isVerifying ? (
             <CircularProgress size="sm" thickness={2} />

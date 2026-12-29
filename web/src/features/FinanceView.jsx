@@ -62,7 +62,8 @@ import PlaidSandbox from './finance/PlaidSandbox';
 import FinancialProfileSelector from '../components/ui/FinancialProfileSelector';
 import EmojiPicker from '../components/EmojiPicker';
 import { getEmojiColor } from '../utils/colors';
-import { useFinanceProfiles } from '../hooks/useFinanceData';
+import { useFinanceProfiles, useWealthData } from '../hooks/useFinanceData';
+import { currencySymbol } from '../utils/currency';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Alert } from '@mui/joy';
 import { Warning, Lightbulb, Timeline } from '@mui/icons-material';
@@ -115,11 +116,93 @@ export default function FinanceView() {
     enabled: !!householdId && !tabParam && !!profileParam,
   });
 
+  // Item 12: key metrics on the finance domain cards (overview grid only).
+  const { data: wealthData } = useWealthData(api, householdId);
+  const { data: savingsGoals = [] } = useQuery({
+    queryKey: ['households', householdId, 'finance-savings-goals'],
+    queryFn: () =>
+      api.get(`/households/${householdId}/finance/savings-goals`).then((res) => res.data || []),
+    enabled: !!householdId && !tabParam,
+  });
+
+  const cur = currencySymbol(household?.currency);
+  const fmtMoney = (n) => `${cur}${Math.round(n).toLocaleString()}`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  const domainMetrics = useMemo(() => {
+    const w = wealthData || {};
+    const sum = (arr, key) => (arr || []).reduce((s, x) => s + (parseFloat(x[key]) || 0), 0);
+    const sumDebtBalance = (arr) =>
+      (arr || []).reduce((s, x) => s + (parseFloat(x.remaining_balance) || 0), 0);
+    const metrics = {};
+
+    if (projectionData?.currentNetWorth !== undefined) {
+      const growth = projectionData.estimatedMonthlyGrowth || 0;
+      metrics.budget = `Net worth ${fmtMoney(projectionData.currentNetWorth)} · ${
+        growth >= 0 ? '+' : '−'
+      }${fmtMoney(Math.abs(growth))}/mo`;
+    }
+    if ((w.current_accounts || []).length > 0) {
+      metrics.banking = `${plural(w.current_accounts.length, 'account')} · ${fmtMoney(
+        sum(w.current_accounts, 'current_balance')
+      )}`;
+    }
+    const savingsCount = (w.savings || []).length + (w.savings_pots || []).length;
+    if (savingsCount > 0) {
+      const savingsTotal =
+        sum(w.savings, 'current_balance') + sum(w.savings_pots, 'current_amount');
+      metrics.savings = `${plural(savingsCount, 'account/pot')} · ${fmtMoney(savingsTotal)}`;
+    }
+    if ((w.investments || []).length > 0) {
+      metrics.invest = `${plural(w.investments.length, 'asset')} · ${fmtMoney(
+        sum(w.investments, 'current_value')
+      )}`;
+    }
+    if ((w.pensions || []).length > 0) {
+      metrics.pensions = `${plural(w.pensions.length, 'plan')} · ${fmtMoney(
+        sum(w.pensions, 'current_value')
+      )}`;
+    }
+    if ((w.credit_cards || []).length > 0) {
+      metrics.credit = `${plural(w.credit_cards.length, 'card')} · ${fmtMoney(
+        sum(w.credit_cards, 'current_balance')
+      )} owed`;
+    }
+    if ((w.loans || []).length > 0) {
+      metrics.loans = `${plural(w.loans.length, 'loan')} · ${fmtMoney(sumDebtBalance(w.loans))} left`;
+    }
+    if ((w.mortgages || []).length > 0) {
+      metrics.mortgage = `${plural(w.mortgages.length, 'property')} · ${fmtMoney(
+        sumDebtBalance(w.mortgages)
+      )} left`;
+    }
+    if ((w.vehicle_finance || []).length > 0) {
+      metrics.car = `${plural(w.vehicle_finance.length, 'deal')} · ${fmtMoney(
+        sumDebtBalance(w.vehicle_finance)
+      )} left`;
+    }
+    if ((savingsGoals || []).length > 0) {
+      const goalTotal = savingsGoals.reduce((s, g) => s + (parseFloat(g.current_amount) || 0), 0);
+      const goalTarget = savingsGoals.reduce((s, g) => s + (parseFloat(g.target_amount) || 0), 0);
+      metrics.goals = `${plural(savingsGoals.length, 'goal')} · ${fmtMoney(goalTotal)} of ${fmtMoney(
+        goalTarget
+      )}`;
+    }
+    return metrics;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wealthData, savingsGoals, projectionData, cur]);
+
   const createRecurringMutation = useMutation({
     mutationFn: (data) => api.post(`/households/${householdId}/finance/recurring-costs`, data),
     onSuccess: () => {
       showNotification('Recurring cost added to your budget!', 'success');
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'finance-insights'] });
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to add recurring cost: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -143,6 +226,12 @@ export default function FinanceView() {
       showNotification('Budget limit updated!', 'success');
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'finance-insights'] });
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'finance-summary'] });
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to update budget: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -333,6 +422,7 @@ export default function FinanceView() {
                 <IconButton
                   onClick={() => setShowEmojiPicker(true)}
                   variant="outlined"
+                  aria-label="Choose emoji"
                   sx={{
                     width: 48,
                     height: 48,
@@ -459,7 +549,7 @@ export default function FinanceView() {
   };
 
   const profileSwitcher = (
-    <Stack direction="row" spacing={2} alignItems="center">
+    <Stack direction="row" spacing={2} alignItems="center" sx={{ flexWrap: 'wrap' }}>
       <Tooltip title="Generate Monthly PDF Report (Item 222)" variant="soft">
         <Button
           variant="soft"
@@ -471,7 +561,7 @@ export default function FinanceView() {
           Report
         </Button>
       </Tooltip>
-      <Box sx={{ width: 200 }}>
+      <Box sx={{ width: 200, maxWidth: '100%' }}>
         <FinancialProfileSelector
           profiles={profiles}
           value={Number(profileParam)}
@@ -496,6 +586,50 @@ export default function FinanceView() {
           description="Select a domain to manage your household wealth and liabilities."
           endDecorator={profileSwitcher}
         />
+
+        {/* Quick Stats */}
+        {projectionData && (
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid xs={12} sm={4}>
+              <Card variant="soft" sx={{ p: 2.5, textAlign: 'center' }}>
+                <Typography level="body-xs" color="neutral" sx={{ mb: 0.5 }}>
+                  Current Net Worth
+                </Typography>
+                <Typography level="h4" sx={{ fontWeight: 700 }}>
+                  £{projectionData.currentNetWorth?.toLocaleString()}
+                </Typography>
+              </Card>
+            </Grid>
+            <Grid xs={12} sm={4}>
+              <Card variant="soft" sx={{ p: 2.5, textAlign: 'center' }}>
+                <Typography level="body-xs" color="neutral" sx={{ mb: 0.5 }}>
+                  Monthly Growth
+                </Typography>
+                <Typography
+                  level="h4"
+                  sx={{
+                    fontWeight: 700,
+                    color:
+                      projectionData.estimatedMonthlyGrowth >= 0 ? 'success.500' : 'danger.500',
+                  }}
+                >
+                  {projectionData.estimatedMonthlyGrowth >= 0 ? '+' : ''}£
+                  {projectionData.estimatedMonthlyGrowth?.toLocaleString()}
+                </Typography>
+              </Card>
+            </Grid>
+            <Grid xs={12} sm={4}>
+              <Card variant="soft" sx={{ p: 2.5, textAlign: 'center' }}>
+                <Typography level="body-xs" color="neutral" sx={{ mb: 0.5 }}>
+                  12-Month Projection
+                </Typography>
+                <Typography level="h4" sx={{ fontWeight: 700 }}>
+                  £{projectionData.projection?.[12]?.netWorth?.toLocaleString() || '—'}
+                </Typography>
+              </Card>
+            </Grid>
+          </Grid>
+        )}
 
         {anomalies && anomalies.anomalies?.length > 0 && (
           <Stack spacing={2} sx={{ mb: 3 }}>
@@ -645,7 +779,15 @@ export default function FinanceView() {
             <Grid xs={12} sm={6} md={4} lg={3} key={key}>
               <Card
                 variant="outlined"
+                role="button"
+                tabIndex={0}
                 onClick={() => handleCardClick(key)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleCardClick(key);
+                  }
+                }}
                 sx={{
                   p: 3,
                   gap: 2,
@@ -672,6 +814,14 @@ export default function FinanceView() {
                   <Typography level="title-lg" sx={{ fontWeight: 'lg' }}>
                     {config.label}
                   </Typography>
+                  {domainMetrics[key] && (
+                    <Typography
+                      level="body-sm"
+                      sx={{ mt: 1, fontWeight: 600, color: 'primary.600' }}
+                    >
+                      {domainMetrics[key]}
+                    </Typography>
+                  )}
                   <Typography level="body-xs" sx={{ mt: 1, opacity: 0.7 }}>
                     {config.desc}
                   </Typography>
@@ -688,9 +838,18 @@ export default function FinanceView() {
   // Active Tab View
   return (
     <Box sx={{ width: '100%' }}>
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Box
+        sx={{
+          mb: 3,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 2,
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <IconButton variant="outlined" color="neutral" onClick={handleBack}>
+          <IconButton variant="outlined" color="neutral" aria-label="Back" onClick={handleBack}>
             <ArrowBack />
           </IconButton>
           <Typography level="title-lg" sx={{ ml: 1 }}>

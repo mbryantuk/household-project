@@ -29,6 +29,10 @@ export default defineConfig({
       '/households': 'http://localhost:4001',
       '/admin': 'http://localhost:4001',
       '/system': 'http://localhost:4001',
+      '/socket.io': {
+        target: 'http://localhost:4001',
+        ws: true,
+      },
     },
   },
   build: {

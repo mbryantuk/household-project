@@ -5,6 +5,7 @@ const { useTenantDb } = require('../middleware/tenant');
 const { dbAll, dbRun } = require('../db');
 const { NotFoundError, AppError } = require('@hearth/shared');
 const response = require('../utils/response');
+const { assertSafeWebhookUrl } = require('../utils/ssrf');
 const crypto = require('crypto');
 
 /**
@@ -41,6 +42,14 @@ router.post(
     try {
       const { url, events } = req.body;
       if (!url) throw new AppError('URL required', 400);
+
+      // SECURITY: Reject non-http(s) URLs and anything resolving to internal /
+      // reserved addresses (SSRF). See utils/ssrf.js.
+      try {
+        await assertSafeWebhookUrl(url);
+      } catch (err) {
+        throw new AppError(err.message, 400);
+      }
 
       const secret = `whs_${crypto.randomBytes(24).toString('hex')}`;
       const eventsJson = JSON.stringify(events || ['*']);

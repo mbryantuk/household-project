@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useOutletContext, useParams, useNavigate } from 'react-router-dom';
-import { Box, Typography, Sheet, Grid, Button } from '@mui/joy';
+import { Box, Typography, Sheet, Grid, Button, Stack } from '@mui/joy';
+import { Pets, Add } from '@mui/icons-material';
 import GenericObjectView from '../components/objects/GenericObjectView';
 
 export default function PetsView() {
@@ -20,8 +21,9 @@ export default function PetsView() {
 
   const enabledModules = useMemo(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];
@@ -107,9 +109,41 @@ export default function PetsView() {
         </Box>
 
         {Object.keys(groupedPets).length === 0 && (
-          <Typography level="body-lg" textAlign="center" sx={{ mt: 5, color: 'neutral.500' }}>
-            No pets found.
-          </Typography>
+          <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+            <Box
+              sx={{
+                width: 80,
+                height: 80,
+                borderRadius: '50%',
+                bgcolor: 'background.level1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Pets sx={{ fontSize: 40, color: 'neutral.400' }} />
+            </Box>
+            <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+              No Pets Added
+            </Typography>
+            <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+              Keep track of your furry friends' details, vet appointments, and important dates.
+            </Typography>
+            {isAdmin && (
+              <Button
+                variant="soft"
+                color="primary"
+                startDecorator={<Add />}
+                onClick={() => navigate('new')}
+                sx={{ mt: 1 }}
+              >
+                Add Your First Pet
+              </Button>
+            )}
+            <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+              💡 Tip: Add your pet's vet appointment dates to receive automatic reminders.
+            </Typography>
+          </Stack>
         )}
 
         {Object.entries(groupedPets).map(([species, pets]) => (
@@ -125,6 +159,8 @@ export default function PetsView() {
                 <Grid xs={12} sm={6} md={4} key={p.id}>
                   <Sheet
                     variant="outlined"
+                    role="button"
+                    tabIndex={0}
                     sx={{
                       p: 2,
                       borderRadius: 'md',
@@ -136,6 +172,12 @@ export default function PetsView() {
                       '&:hover': { bgcolor: 'background.level1' },
                     }}
                     onClick={() => navigate(String(p.id))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(String(p.id));
+                      }
+                    }}
                   >
                     <Box sx={{ fontSize: '2.5rem' }}>{p.emoji || '🐾'}</Box>
                     <Box>

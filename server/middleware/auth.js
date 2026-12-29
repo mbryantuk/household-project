@@ -34,10 +34,40 @@ async function authenticateToken(req, res, next) {
           .where(eq(apiKeys.id, keyData.id))
           .execute();
 
+        // Look up user's actual role instead of hardcoding admin
+        let userRole = 'viewer'; // default
+        if (keyData.householdId) {
+          // Get user's role in the specific household (active membership only)
+          const [membership] = await db
+            .select({ role: userHouseholds.role })
+            .from(userHouseholds)
+            .where(
+              and(
+                eq(userHouseholds.userId, keyData.userId),
+                eq(userHouseholds.householdId, keyData.householdId),
+                eq(userHouseholds.isActive, true)
+              )
+            )
+            .limit(1);
+          // SECURITY: If the key owner has no active membership in the key's
+          // household, deny access (role = null) instead of defaulting to
+          // 'viewer' — otherwise a key scoped to a household the owner doesn't
+          // belong to would still grant viewer access to it.
+          userRole = membership ? membership.role : null;
+        } else {
+          // No household specified, use system role
+          const [user] = await db
+            .select({ systemRole: users.systemRole })
+            .from(users)
+            .where(eq(users.id, keyData.userId))
+            .limit(1);
+          userRole = user?.systemRole || 'viewer';
+        }
+
         req.user = {
           id: keyData.userId,
           householdId: keyData.householdId,
-          role: 'admin',
+          role: userRole,
           isApiKey: true,
         };
         return next();
@@ -108,6 +138,14 @@ async function authenticateToken(req, res, next) {
         if (results.length > 0) {
           req.user.role = results[0].role;
           req.user.householdId = parseInt(effectiveHhId);
+        } else {
+          // SECURITY: No active membership for the effective household. Drop the
+          // household/role claims carried over from the JWT so downstream RBAC
+          // (requireHouseholdRole's claims fast-path) can't grant access to a
+          // household the user has left or never belonged to. Without this, a
+          // left user's old token kept working until it expired (up to 24h).
+          req.user.role = null;
+          req.user.householdId = null;
         }
       }
       next();

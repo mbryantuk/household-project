@@ -15,7 +15,11 @@ router.get('/:id', authenticateToken, requireHouseholdRole('admin'), async (req,
 
   try {
     // 1. Fetch Global Metadata from Postgres
-    const [hh] = await req.ctx.db.select().from(households).where(eq(households.id, householdId)).limit(1);
+    const [hh] = await req.ctx.db
+      .select()
+      .from(households)
+      .where(eq(households.id, householdId))
+      .limit(1);
     if (!hh) return response.error(res, 'Household not found', null, 404);
 
     const hhUsers = await req.ctx.db
@@ -55,7 +59,7 @@ router.get('/:id', authenticateToken, requireHouseholdRole('admin'), async (req,
       });
     }
 
-    hhDb.close();
+    // SECURITY: Do NOT close the shared connection - it's cached and used by other requests
 
     const exportPackage = {
       metadata: {
@@ -74,7 +78,7 @@ router.get('/:id', authenticateToken, requireHouseholdRole('admin'), async (req,
       'Content-Disposition',
       `attachment; filename=hearth-export-hh${householdId}-${new Date().toISOString().split('T')[0]}.json`
     );
-    
+
     return response.success(res, exportPackage);
   } catch (error) {
     next(error);

@@ -13,6 +13,7 @@ import {
 import { Send, ChatBubble } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getRelativeTime } from '../../utils/date';
+import { useUI } from '../../context/UIContext';
 
 /**
  * COMMENT THREAD COMPONENT
@@ -20,10 +21,16 @@ import { getRelativeTime } from '../../utils/date';
  */
 export default function CommentThread({ api, householdId, entityType, entityId }) {
   const queryClient = useQueryClient();
+  const { showNotification } = useUI();
   const [newComment, setNewComment] = useState('');
 
   // 1. Fetch Comments
-  const { data: comments = [], isLoading } = useQuery({
+  const {
+    data: comments = [],
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ['households', householdId, 'comments', entityType, entityId],
     queryFn: () =>
       api
@@ -41,6 +48,12 @@ export default function CommentThread({ api, householdId, entityType, entityId }
         queryKey: ['households', householdId, 'comments', entityType, entityId],
       });
       setNewComment('');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to post comment: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 
@@ -69,8 +82,12 @@ export default function CommentThread({ api, householdId, entityType, entityId }
         }}
       >
         {comments.length === 0 && (
-          <Box sx={{ py: 4, textAlign: 'center', opacity: 0.5 }}>
-            <Typography level="body-sm">No comments yet. Start the conversation!</Typography>
+          <Box sx={{ py: 4, textAlign: 'center', opacity: isError ? 1 : 0.5 }}>
+            <Typography level="body-sm" color={isError ? 'danger' : 'textSecondary'}>
+              {isError
+                ? `Could not load comments: ${error?.message || 'unknown error'}`
+                : 'No comments yet. Start the conversation!'}
+            </Typography>
           </Box>
         )}
 
@@ -127,12 +144,18 @@ export default function CommentThread({ api, householdId, entityType, entityId }
                 variant="solid"
                 loading={addMutation.isPending}
                 disabled={!newComment.trim()}
+                aria-label="Send message"
               >
                 <Send />
               </IconButton>
             }
           />
         </Stack>
+        {addMutation.isError && (
+          <Typography level="body-xs" color="danger" sx={{ mt: 1 }}>
+            Failed to post comment: {addMutation.error?.message || 'unknown error'}
+          </Typography>
+        )}
       </form>
     </Box>
   );

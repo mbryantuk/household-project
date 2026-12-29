@@ -2,6 +2,7 @@ const axios = require('axios');
 const crypto = require('crypto');
 const { dbAll, getHouseholdDb } = require('../db');
 const logger = require('../utils/logger');
+const { assertSafeWebhookUrl } = require('../utils/ssrf');
 const { addJob } = require('./queue');
 
 /**
@@ -20,16 +21,28 @@ async function dispatchWebhook(householdId, eventName, payload) {
     );
 
     for (const hook of webhooks) {
-      const subscribedEvents = JSON.parse(hook.events || '[]');
-      if (subscribedEvents.includes(eventName) || subscribedEvents.includes('*')) {
-        // Use BullMQ for actual delivery to handle retries and timeouts
-        await addJob('WEBHOOK_DELIVERY', {
-          url: hook.url,
-          secret: hook.secret,
-          eventName,
-          payload,
-          householdId,
-        });
+      // Isolate each hook: a single malformed `events` row (invalid JSON, or a
+      // non-array like {"a":1} whose .includes is not a function) must not abort
+      // the loop and silently skip every healthy webhook after it.
+      try {
+        const subscribedEvents = JSON.parse(hook.events || '[]');
+        if (
+          Array.isArray(subscribedEvents) &&
+          (subscribedEvents.includes(eventName) || subscribedEvents.includes('*'))
+        ) {
+          // Use BullMQ for actual delivery to handle retries and timeouts
+          await addJob('WEBHOOK_DELIVERY', {
+            url: hook.url,
+            secret: hook.secret,
+            eventName,
+            payload,
+            householdId,
+          });
+        }
+      } catch (hookErr) {
+        logger.warn(
+          `[WEBHOOK-DISPATCH] Skipping malformed webhook ${hook.id} for HH:${householdId}: ${hookErr.message}`
+        );
       }
     }
   } catch (err) {
@@ -38,6 +51,11 @@ async function dispatchWebhook(householdId, eventName, payload) {
 }
 
 async function deliverWebhook(url, secret, eventName, payload) {
+  // SECURITY: Re-check URL safety at delivery time so webhooks created before
+  // validation existed — or whose DNS now resolves internally — are never
+  // dispatched (SSRF). Throws before any request is made.
+  await assertSafeWebhookUrl(url);
+
   const timestamp = Date.now();
   const body = JSON.stringify({
     event: eventName,

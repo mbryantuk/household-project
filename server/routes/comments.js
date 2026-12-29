@@ -30,10 +30,17 @@ router.get(
         if (u && !u.error) userMap[u.id] = u;
       });
 
-      const enriched = rows.map((r) => ({
-        ...r,
-        user: userMap[r.user_id] || { firstName: 'System', avatar: '🤖' },
-      }));
+      // Only expose the fields the comment UI actually renders (name + avatar),
+      // not the full user record (email, role, settings, etc.).
+      const enriched = rows.map((r) => {
+        const u = userMap[r.user_id];
+        return {
+          ...r,
+          user: u
+            ? { firstName: u.firstName, avatar: u.avatar }
+            : { firstName: 'System', avatar: '🤖' },
+        };
+      });
 
       response.success(res, enriched);
     } catch (err) {

@@ -166,6 +166,7 @@ export default function SavingsGoalsView({ financialProfileId }) {
                     <IconButton
                       size="sm"
                       variant="plain"
+                      aria-label={`Edit ${goal.name}`}
                       onClick={() => {
                         setEditingId(goal.id);
                         setSelectedEmoji(goal.emoji);
@@ -178,6 +179,7 @@ export default function SavingsGoalsView({ financialProfileId }) {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${goal.name}`}
                       onClick={() => handleDelete(goal.id)}
                     >
                       <Delete />
@@ -237,6 +239,7 @@ export default function SavingsGoalsView({ financialProfileId }) {
                   <IconButton
                     variant="outlined"
                     onClick={() => setEmojiPickerOpen(true)}
+                    aria-label="Choose goal emoji"
                     sx={{
                       width: 50,
                       height: 50,

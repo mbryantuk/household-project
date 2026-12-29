@@ -87,11 +87,24 @@ export default function FloatingPensions({
           Pensions
         </Typography>
         {!isPopout && (
-          <IconButton size="sm" variant="plain" color="inherit" onClick={onPopout}>
+          <IconButton
+            size="sm"
+            variant="plain"
+            color="inherit"
+            onClick={onPopout}
+            aria-label="Pop out"
+          >
             <OpenInNew fontSize="inherit" />
           </IconButton>
         )}
-        <IconButton size="sm" variant="plain" color="inherit" onClick={onClose} sx={{ ml: 1 }}>
+        <IconButton
+          size="sm"
+          variant="plain"
+          color="inherit"
+          onClick={onClose}
+          aria-label="Close"
+          sx={{ ml: 1 }}
+        >
           <Close fontSize="small" />
         </IconButton>
       </Box>

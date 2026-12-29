@@ -130,6 +130,9 @@ const TENANT_SCHEMA = [
         alias TEXT,
         type TEXT, -- adult, child, pet
         species TEXT, -- for pets
+        breed TEXT, -- for pets
+        microchip_number TEXT, -- for pets
+        gender TEXT,
         emoji TEXT,
         color TEXT,
         dob TEXT, -- Encrypted
@@ -236,7 +239,11 @@ const TENANT_SCHEMA = [
         ingredients TEXT, -- JSON Array of items
         emoji TEXT,
         category TEXT,
-        last_prepared DATE
+        last_prepared DATE,
+        recipe_url TEXT,
+        prep_time INTEGER, -- minutes
+        cook_time INTEGER, -- minutes
+        servings INTEGER DEFAULT 4
     )`,
   `CREATE TABLE IF NOT EXISTS meal_plans (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -527,10 +534,11 @@ const TENANT_SCHEMA = [
         name TEXT,
         description TEXT,
         assigned_member_id INTEGER,
-        frequency TEXT, 
-        value REAL DEFAULT 0, 
+        frequency TEXT,
+        value REAL DEFAULT 0,
         next_due_date DATE,
         emoji TEXT,
+        rotate_assignee INTEGER DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(assigned_member_id) REFERENCES members(id) ON DELETE SET NULL
     )`,
@@ -691,7 +699,7 @@ function initializeGlobalSchema(db) {
   });
 }
 
-function initializeHouseholdSchema(db) {
+function initializeHouseholdSchema(db, householdId = null) {
   return new Promise((resolve, reject) => {
     db.serialize(() => {
       // 1. Create Base Tables
@@ -742,6 +750,12 @@ function initializeHouseholdSchema(db) {
         ['assets', 'sub_location', 'TEXT'],
         ['assets', 'quantity', 'INTEGER DEFAULT 1'],
         ['assets', 'low_stock_threshold', 'INTEGER DEFAULT 0'],
+        ['members', 'breed', 'TEXT'],
+        ['members', 'microchip_number', 'TEXT'],
+        ['members', 'gender', 'TEXT'],
+        ['meals', 'prep_time', 'INTEGER'],
+        ['meals', 'cook_time', 'INTEGER'],
+        ['meals', 'servings', 'INTEGER DEFAULT 4'],
       ];
 
       migrations.forEach(([table, col, type]) => {
@@ -803,8 +817,10 @@ function initializeHouseholdSchema(db) {
       // 3. Ensure Default Profile and Backfill
       db.get('SELECT id FROM finance_profiles WHERE is_default = 1', (err, row) => {
         if (!err && !row) {
+          const hhId = householdId || 1; // Fallback to 1 if not provided (legacy support)
           db.run(
-            "INSERT INTO finance_profiles (household_id, name, is_default, emoji) VALUES (1, 'Joint Finances', 1, '💰')",
+            "INSERT INTO finance_profiles (household_id, name, is_default, emoji) VALUES (?, 'Joint Finances', 1, '💰')",
+            [hhId],
             function (err) {
               if (!err && this.lastID) {
                 const defId = this.lastID;

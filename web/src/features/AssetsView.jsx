@@ -16,7 +16,7 @@ import {
   Stack,
   Tooltip,
 } from '@mui/joy';
-import { Edit, Add, Search, Clear } from '@mui/icons-material';
+import { Edit, Add, Search, Clear, Inventory2 } from '@mui/icons-material';
 import { useQueryClient } from '@tanstack/react-query';
 import { getEmojiColor } from '../utils/colors';
 import GenericObjectView from '../components/objects/GenericObjectView';
@@ -37,7 +37,7 @@ export default function AssetsView() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data: assets = [], isLoading: loading } = useAssets(api, householdId);
+  const { data: assets = [], isLoading: loading, isError, error } = useAssets(api, householdId);
 
   useKeyboardShortcut('n', () => navigate('new'));
 
@@ -67,8 +67,11 @@ export default function AssetsView() {
       assets
         .filter(
           (a) =>
-            a.name.toLowerCase().includes(filterQuery.toLowerCase()) ||
-            a.category.toLowerCase().includes(filterQuery.toLowerCase()) ||
+            // name/category/location are all nullable columns (POST /assets only
+            // requires >=1 field), so guard each before calling string methods —
+            // an unguarded null crashed the whole page on any filter query.
+            (a.name && a.name.toLowerCase().includes(filterQuery.toLowerCase())) ||
+            (a.category && a.category.toLowerCase().includes(filterQuery.toLowerCase())) ||
             (a.location && a.location.toLowerCase().includes(filterQuery.toLowerCase()))
         )
         .sort((a, b) => {
@@ -89,7 +92,18 @@ export default function AssetsView() {
   };
 
   const renderSortableHeader = (label, field, width) => (
-    <th style={{ width, cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort(field)}>
+    <th
+      role="button"
+      tabIndex={0}
+      style={{ width, cursor: 'pointer', userSelect: 'none' }}
+      onClick={() => handleSort(field)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleSort(field);
+        }
+      }}
+    >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         {label}
         {sortConfig.key === field && (
@@ -146,9 +160,6 @@ export default function AssetsView() {
       gridSpan: { xs: 6, md: 3 },
     },
 
-    { name: 'manufacturer', label: 'Manufacturer', gridSpan: { md: 6 }, isAdvanced: true },
-    { name: 'model_number', label: 'Model Number', gridSpan: { md: 6 }, isAdvanced: true },
-
     { type: 'header', label: 'Financials' },
     {
       name: 'purchase_value',
@@ -195,8 +206,6 @@ export default function AssetsView() {
           insurance_status: 'uninsured',
           name: '',
           location: '',
-          manufacturer: '',
-          model_number: '',
           notes: '',
         }}
         fields={FIELDS}
@@ -236,7 +245,12 @@ export default function AssetsView() {
               startDecorator={<Search />}
               endDecorator={
                 filterQuery && (
-                  <IconButton variant="plain" size="sm" onClick={() => setFilterQuery('')}>
+                  <IconButton
+                    variant="plain"
+                    size="sm"
+                    aria-label="Clear filter"
+                    onClick={() => setFilterQuery('')}
+                  >
                     <Clear />
                   </IconButton>
                 )
@@ -255,6 +269,13 @@ export default function AssetsView() {
           </Stack>
         }
       />
+      {isError && (
+        <Sheet variant="soft" color="danger" sx={{ p: 2, borderRadius: 'sm', mb: 2 }}>
+          <Typography level="body-sm">
+            Could not load assets: {error?.message || 'unknown error'}
+          </Typography>
+        </Sheet>
+      )}
       {/* DESKTOP VIEW: Standard Table with Sorting */}
       {!isMobile ? (
         <Sheet variant="outlined" sx={{ borderRadius: 'sm', overflow: 'auto', flexGrow: 1 }}>
@@ -272,11 +293,61 @@ export default function AssetsView() {
               </tr>
             </thead>
             <tbody>
+              {processedAssets.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 8 : 7} style={{ padding: 0 }}>
+                    <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+                      <Box
+                        sx={{
+                          width: 80,
+                          height: 80,
+                          borderRadius: '50%',
+                          bgcolor: 'background.level1',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Inventory2 sx={{ fontSize: 40, color: 'neutral.400' }} />
+                      </Box>
+                      <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                        No Assets Yet
+                      </Typography>
+                      <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                        Keep a record of your household possessions, their value, location, and
+                        insurance status.
+                      </Typography>
+                      {isAdmin && (
+                        <Button
+                          variant="soft"
+                          color="primary"
+                          startDecorator={<Add />}
+                          onClick={() => navigate('new')}
+                          sx={{ mt: 1 }}
+                        >
+                          Add Your First Asset
+                        </Button>
+                      )}
+                      <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                        💡 Tip: Track high-value items to simplify insurance claims and inventory.
+                      </Typography>
+                    </Stack>
+                  </td>
+                </tr>
+              )}
               {processedAssets.map((row) => (
                 <tr
                   key={row.id}
+                  role="button"
+                  tabIndex={0}
                   style={{ cursor: 'pointer' }}
                   onClick={() => navigate(`${row.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navigate(`${row.id}`);
+                    }
+                  }}
                 >
                   <td>
                     <Avatar
@@ -290,9 +361,11 @@ export default function AssetsView() {
                     <Typography level="body-md" sx={{ fontWeight: 'lg' }}>
                       {row.name}
                     </Typography>
-                    <Typography level="body-xs" color="neutral">
-                      {row.manufacturer} {row.model_number}
-                    </Typography>
+                    {row.purchase_value != null && (
+                      <Typography level="body-xs" color="neutral">
+                        Purchased £{Number(row.purchase_value).toFixed(2)}
+                      </Typography>
+                    )}
                   </td>
                   <td>{row.category}</td>
                   <td>
@@ -352,6 +425,46 @@ export default function AssetsView() {
       ) : (
         /* MOBILE VIEW: Cards */
         <Grid container spacing={2}>
+          {processedAssets.length === 0 && (
+            <Grid xs={12}>
+              <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+                <Box
+                  sx={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: '50%',
+                    bgcolor: 'background.level1',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Inventory2 sx={{ fontSize: 40, color: 'neutral.400' }} />
+                </Box>
+                <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                  No Assets Yet
+                </Typography>
+                <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                  Keep a record of your household possessions, their value, location, and insurance
+                  status.
+                </Typography>
+                {isAdmin && (
+                  <Button
+                    variant="soft"
+                    color="primary"
+                    startDecorator={<Add />}
+                    onClick={() => navigate('new')}
+                    sx={{ mt: 1 }}
+                  >
+                    Add Your First Asset
+                  </Button>
+                )}
+                <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                  💡 Tip: Track high-value items to simplify insurance claims and inventory.
+                </Typography>
+              </Stack>
+            </Grid>
+          )}
           {processedAssets.map((a) => (
             <Grid xs={12} key={a.id}>
               <Card
@@ -381,6 +494,7 @@ export default function AssetsView() {
                 </Box>
                 <IconButton
                   variant="plain"
+                  aria-label="Edit asset"
                   onClick={(e) => {
                     e.stopPropagation();
                     navigate(`${a.id}`);

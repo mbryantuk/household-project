@@ -39,6 +39,10 @@ import {
   CheckCircle,
   MenuBook,
   ShoppingCartCheckout,
+  Link as LinkIcon,
+  Schedule,
+  LocalFireDepartment,
+  Group,
 } from '@mui/icons-material';
 import { useQueryClient } from '@tanstack/react-query';
 import EmojiPicker from '../components/EmojiPicker';
@@ -59,7 +63,7 @@ const formatDate = (date) => {
 };
 
 export default function MealPlannerView() {
-  const { api, household, showNotification, members = [] } = useOutletContext();
+  const { api, household, showNotification, confirmAction, members = [] } = useOutletContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'planner';
   const householdId = household?.id;
@@ -97,6 +101,12 @@ export default function MealPlannerView() {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
     data.emoji = tempMealEmoji;
+    // Normalize the numeric recipe fields: empty inputs arrive as "" and would
+    // otherwise be stored verbatim in INTEGER columns, so coerce to int or null.
+    ['prep_time', 'cook_time', 'servings'].forEach((k) => {
+      const n = parseInt(data[k], 10);
+      data[k] = Number.isNaN(n) ? null : n;
+    });
 
     try {
       if (editMeal?.id) {
@@ -113,15 +123,16 @@ export default function MealPlannerView() {
     }
   };
 
-  const handleDeleteMeal = async (id) => {
-    if (!window.confirm('Delete this recipe?')) return;
-    try {
-      await api.delete(`/households/${householdId}/meals/${id}`);
-      invalidateMeals();
-      invalidatePlans(); // Plans might be affected
-    } catch {
-      showNotification('Delete failed.', 'danger');
-    }
+  const handleDeleteMeal = (id) => {
+    confirmAction('Delete Recipe', 'Are you sure you want to delete this recipe?', async () => {
+      try {
+        await api.delete(`/households/${householdId}/meals/${id}`);
+        invalidateMeals();
+        invalidatePlans(); // Plans might be affected
+      } catch {
+        showNotification('Delete failed.', 'danger');
+      }
+    });
   };
 
   const handleAssign = async () => {
@@ -135,7 +146,7 @@ export default function MealPlannerView() {
     try {
       // Assign for each selected member
       const promises = selectedMemberIds.map((mid) =>
-        api.post(`/households/${householdId}/meal-plans`, {
+        api.post(`/households/${householdId}/meals/plan`, {
           date: assignDate,
           member_id: mid,
           meal_id: selectedMealId,
@@ -155,30 +166,29 @@ export default function MealPlannerView() {
 
   const handleRemovePlan = async (planId) => {
     try {
-      await api.delete(`/households/${householdId}/meal-plans/${planId}`);
+      await api.delete(`/households/${householdId}/meals/plan/${planId}`);
       invalidatePlans();
     } catch {
       showNotification('Removal failed.', 'danger');
     }
   };
 
-  const handleCopyPreviousWeek = async () => {
-    if (
-      !window.confirm(
-        'Copy meal plans from the previous week to this week? existing plans for this week will be preserved.'
-      )
-    )
-      return;
-    try {
-      const res = await api.post(`/households/${householdId}/meal-plans/copy-previous`, {
-        targetDate: startStr,
-      });
-      showNotification(`Copied ${res.data.copiedCount} plans from previous week.`, 'success');
-      invalidatePlans();
-    } catch (err) {
-      console.error('Failed to copy week', err);
-      showNotification('Failed to copy previous week.', 'danger');
-    }
+  const handleCopyPreviousWeek = () => {
+    confirmAction(
+      'Copy Previous Week',
+      'Copy meal plans from the previous week to this week? Existing plans for this week will be preserved.',
+      async () => {
+        try {
+          const res = await api.post(`/households/${householdId}/meals/plan/copy-previous`, {
+            targetDate: startStr,
+          });
+          showNotification(`Copied ${res.data.copiedCount} plans from previous week.`, 'success');
+          invalidatePlans();
+        } catch {
+          showNotification('Failed to copy previous week.', 'danger');
+        }
+      }
+    );
   };
 
   const handleSyncGroceries = async () => {
@@ -262,9 +272,45 @@ export default function MealPlannerView() {
         <Grid container spacing={2}>
           {meals.length === 0 && (
             <Grid xs={12}>
-              <Typography level="body-lg" textAlign="center" sx={{ py: 10, opacity: 0.5 }}>
-                Your recipe book is empty. Add some meals to get started!
-              </Typography>
+              <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+                <Box
+                  sx={{
+                    width: 80,
+                    height: 80,
+                    borderRadius: '50%',
+                    bgcolor: 'background.level1',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Restaurant sx={{ fontSize: 40, color: 'neutral.400' }} />
+                </Box>
+                <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                  Your Recipe Book is Empty
+                </Typography>
+                <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                  Start building your meal library by adding recipes. You can then plan meals for
+                  the week and generate shopping lists automatically.
+                </Typography>
+                <Button
+                  variant="soft"
+                  color="primary"
+                  startDecorator={<Add />}
+                  onClick={() => {
+                    setEditMeal(null);
+                    setTempMealEmoji('🍝');
+                    setIsLibraryOpen(true);
+                  }}
+                  sx={{ mt: 1 }}
+                >
+                  Add Your First Recipe
+                </Button>
+                <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                  💡 Tip: Add your family's favorite meals to make weeknight dinner planning
+                  effortless.
+                </Typography>
+              </Stack>
             </Grid>
           )}
           {meals.map((meal) => (
@@ -291,6 +337,7 @@ export default function MealPlannerView() {
                     <IconButton
                       size="sm"
                       variant="plain"
+                      aria-label={`Edit ${meal.name}`}
                       onClick={() => {
                         setEditMeal(meal);
                         setTempMealEmoji(meal.emoji);
@@ -303,6 +350,7 @@ export default function MealPlannerView() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${meal.name}`}
                       onClick={() => handleDeleteMeal(meal.id)}
                     >
                       <Delete />
@@ -314,6 +362,39 @@ export default function MealPlannerView() {
                   <Typography level="body-sm" color="neutral" sx={{ mt: 1, minHeight: '3em' }}>
                     {meal.description || 'No ingredients or description recorded.'}
                   </Typography>
+                  {(meal.prep_time || meal.cook_time || meal.servings) && (
+                    <Stack direction="row" spacing={1} sx={{ mt: 1 }} useFlexGap flexWrap="wrap">
+                      {meal.prep_time ? (
+                        <Chip size="sm" variant="soft" startDecorator={<Schedule />}>
+                          {meal.prep_time}m prep
+                        </Chip>
+                      ) : null}
+                      {meal.cook_time ? (
+                        <Chip size="sm" variant="soft" startDecorator={<LocalFireDepartment />}>
+                          {meal.cook_time}m cook
+                        </Chip>
+                      ) : null}
+                      {meal.servings ? (
+                        <Chip size="sm" variant="soft" startDecorator={<Group />}>
+                          Serves {meal.servings}
+                        </Chip>
+                      ) : null}
+                    </Stack>
+                  )}
+                  {meal.recipe_url && (
+                    <Button
+                      size="sm"
+                      variant="plain"
+                      startDecorator={<LinkIcon />}
+                      component="a"
+                      href={meal.recipe_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      sx={{ mt: 1, p: 0 }}
+                    >
+                      View Recipe
+                    </Button>
+                  )}
                 </Box>
               </Card>
             </Grid>
@@ -331,7 +412,7 @@ export default function MealPlannerView() {
             sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}
           >
             <Typography level="h3">{editMeal ? 'Edit Recipe' : 'New Recipe'}</Typography>
-            <IconButton onClick={() => setIsLibraryOpen(false)}>
+            <IconButton aria-label="Close library" onClick={() => setIsLibraryOpen(false)}>
               <Close />
             </IconButton>
           </Box>
@@ -340,6 +421,7 @@ export default function MealPlannerView() {
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <IconButton
                   variant="outlined"
+                  aria-label="Choose emoji"
                   onClick={() => setMealEmojiPickerOpen(true)}
                   sx={{ width: 48, height: 48, fontSize: '1.5rem' }}
                 >
@@ -353,6 +435,47 @@ export default function MealPlannerView() {
               <FormControl>
                 <FormLabel>Ingredients / Description</FormLabel>
                 <Input name="description" defaultValue={editMeal?.description} multiline rows={4} />
+              </FormControl>
+              <Box sx={{ display: 'flex', gap: 2 }}>
+                <FormControl sx={{ flexGrow: 1 }}>
+                  <FormLabel>Prep (min)</FormLabel>
+                  <Input
+                    name="prep_time"
+                    type="number"
+                    min="0"
+                    defaultValue={editMeal?.prep_time ?? ''}
+                  />
+                </FormControl>
+                <FormControl sx={{ flexGrow: 1 }}>
+                  <FormLabel>Cook (min)</FormLabel>
+                  <Input
+                    name="cook_time"
+                    type="number"
+                    min="0"
+                    defaultValue={editMeal?.cook_time ?? ''}
+                  />
+                </FormControl>
+                <FormControl sx={{ flexGrow: 1 }}>
+                  <FormLabel>Servings</FormLabel>
+                  <Input
+                    name="servings"
+                    type="number"
+                    min="1"
+                    defaultValue={editMeal?.servings ?? 4}
+                  />
+                </FormControl>
+              </Box>
+              <FormControl>
+                <FormLabel startDecorator={<LinkIcon />}>Recipe URL (Optional)</FormLabel>
+                <Input
+                  name="recipe_url"
+                  type="url"
+                  placeholder="https://..."
+                  defaultValue={editMeal?.recipe_url || ''}
+                />
+                <Typography level="body-xs" mt={0.5}>
+                  Link to a recipe website for reference.
+                </Typography>
               </FormControl>
               <Button type="submit" size="lg">
                 {editMeal ? 'Update' : 'Create'}
@@ -409,7 +532,11 @@ export default function MealPlannerView() {
             alignItems: 'center',
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}
+          >
             <Tooltip title="Populate Shopping List (Item 223)" variant="soft">
               <Button
                 variant="soft"
@@ -452,7 +579,7 @@ export default function MealPlannerView() {
               width: { xs: '100%', sm: 'auto' },
             }}
           >
-            <IconButton size="sm" onClick={() => changeWeek(-7)}>
+            <IconButton size="sm" aria-label="Previous week" onClick={() => changeWeek(-7)}>
               <ArrowBack />
             </IconButton>
             <Typography fontWeight="bold" level="body-sm">
@@ -461,7 +588,7 @@ export default function MealPlannerView() {
                 new Date(currentWeekStart).setDate(currentWeekStart.getDate() + 6)
               ).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
             </Typography>
-            <IconButton size="sm" onClick={() => changeWeek(7)}>
+            <IconButton size="sm" aria-label="Next week" onClick={() => changeWeek(7)}>
               <ArrowForward />
             </IconButton>
           </Stack>
@@ -562,6 +689,7 @@ export default function MealPlannerView() {
                                 size="sm"
                                 variant="plain"
                                 color="danger"
+                                aria-label={`Remove ${p.meal_name}`}
                                 onClick={() => handleRemovePlan(p.id)}
                                 sx={{ minWidth: 0, p: 0 }}
                               >
@@ -666,6 +794,7 @@ export default function MealPlannerView() {
                                   size="sm"
                                   variant="plain"
                                   color="danger"
+                                  aria-label={`Remove ${p.meal_name}`}
                                   onClick={() => handleRemovePlan(p.id)}
                                 >
                                   <Close fontSize="small" />

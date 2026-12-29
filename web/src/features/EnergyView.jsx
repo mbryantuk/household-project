@@ -49,7 +49,12 @@ export default function EnergyView() {
   const [selectedAnalyticsId, setSelectedAnalyticsId] = useState(null);
 
   const fetchAccounts = useCallback(async () => {
-    if (!householdId) return;
+    if (!householdId) {
+      // No household in context yet — clear the loading gate so the page
+      // renders (empty) instead of hanging on the spinner forever.
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/households/${householdId}/utilities/energy`);
@@ -146,6 +151,49 @@ export default function EnergyView() {
       </Box>
 
       <Grid container spacing={3}>
+        {accounts.length === 0 && (
+          <Grid xs={12}>
+            <Stack spacing={2} sx={{ alignItems: 'center', py: 8, textAlign: 'center' }}>
+              <Box
+                sx={{
+                  width: 80,
+                  height: 80,
+                  borderRadius: '50%',
+                  bgcolor: 'background.level1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ElectricBolt sx={{ fontSize: 40, color: 'neutral.400' }} />
+              </Box>
+              <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                No Energy Accounts
+              </Typography>
+              <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                Track your energy providers, tariffs, and contract end dates to manage your usage
+                and costs.
+              </Typography>
+              {isAdmin && (
+                <Button
+                  variant="soft"
+                  color="primary"
+                  startDecorator={<Add />}
+                  onClick={() => {
+                    setEditAccount({});
+                    setIsNew(true);
+                  }}
+                  sx={{ mt: 1 }}
+                >
+                  Add Your First Account
+                </Button>
+              )}
+              <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                💡 Tip: Add your contract end date to receive reminders when it's time to renew.
+              </Typography>
+            </Stack>
+          </Grid>
+        )}
         {accounts.map((a) => (
           <Grid xs={12} sm={6} md={4} key={a.id}>
             <Card
@@ -198,6 +246,7 @@ export default function EnergyView() {
                       size="sm"
                       variant="plain"
                       color="primary"
+                      aria-label="Show analytics"
                       onClick={() =>
                         setSelectedAnalyticsId(selectedAnalyticsId === a.id ? null : a.id)
                       }
@@ -207,6 +256,7 @@ export default function EnergyView() {
                     <IconButton
                       size="sm"
                       variant="plain"
+                      aria-label={`Edit ${a.provider}`}
                       onClick={() => {
                         setEditAccount(a);
                         setIsNew(false);
@@ -218,6 +268,7 @@ export default function EnergyView() {
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${a.provider}`}
                       onClick={() => handleDelete(a.id)}
                     >
                       <Delete />

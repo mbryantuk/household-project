@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import {
   Box,
@@ -10,7 +10,15 @@ import {
   Avatar,
   Divider,
   Sheet,
+  Alert,
+  IconButton,
+  Dropdown,
+  MenuButton,
+  Menu,
+  MenuItem,
+  ListItemDecorator,
 } from '@mui/joy';
+import { useQuery } from '@tanstack/react-query';
 import {
   AccountBalance,
   Event,
@@ -20,9 +28,13 @@ import {
   TrendingUp,
   CheckCircle,
   ArrowForward,
+  ArrowDropDown,
   CleaningServices,
   WbSunny,
   PushPin,
+  Tune,
+  Close,
+  Lightbulb,
 } from '@mui/icons-material';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
 import DashboardWidget from '../components/DashboardWidget';
@@ -33,6 +45,18 @@ import { useFinanceSummary } from '../hooks/useFinanceData';
 import { useFeatureFlag } from '../hooks/useFeatureFlag';
 import { getRelativeTime } from '../utils/date';
 import { prefetchComponent } from '../utils/prefetch';
+import { currencySymbol } from '../utils/currency';
+import {
+  Modal,
+  ModalDialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  FormLabel,
+  Switch,
+  Chip,
+} from '@mui/joy';
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
@@ -82,16 +106,120 @@ export default function HomeView() {
   }, [user?.dashboardLayout]);
 
   const [layouts, setLayouts] = useState(initialLayouts);
+  const [widgetSettingsOpen, setWidgetSettingsOpen] = useState(false);
+  const [hiddenWidgets, setHiddenWidgets] = useState(() => {
+    try {
+      const saved = user?.dashboardLayout ? JSON.parse(user.dashboardLayout) : null;
+      return saved?.hiddenWidgets || [];
+    } catch {
+      return [];
+    }
+  });
 
   const handleLayoutChange = (currentLayout, allLayouts) => {
-    setLayouts(allLayouts);
-    onUpdateProfile({ dashboardLayout: JSON.stringify(allLayouts) });
+    const newLayout = { ...allLayouts, hiddenWidgets };
+    setLayouts(newLayout);
+    onUpdateProfile({ dashboardLayout: JSON.stringify(newLayout) });
   };
+
+  const toggleWidget = useCallback((widgetId) => {
+    setHiddenWidgets((prev) => {
+      const next = prev.includes(widgetId)
+        ? prev.filter((id) => id !== widgetId)
+        : [...prev, widgetId];
+      return next;
+    });
+  }, []);
+
+  const saveWidgetSettings = useCallback(() => {
+    const newLayout = { ...layouts, hiddenWidgets };
+    setLayouts(newLayout);
+    onUpdateProfile({ dashboardLayout: JSON.stringify(newLayout) });
+    setWidgetSettingsOpen(false);
+  }, [layouts, hiddenWidgets, onUpdateProfile]);
+
+  const resetWidgetSettings = useCallback(() => {
+    setHiddenWidgets([]);
+    const defaultLayout = {
+      lg: [
+        { i: 'wealth', x: 0, y: 0, w: 4, h: 2 },
+        { i: 'budget', x: 4, y: 0, w: 4, h: 2 },
+        { i: 'outlook', x: 8, y: 0, w: 4, h: 2 },
+        { i: 'analytics', x: 0, y: 2, w: 12, h: 3 },
+        { i: 'activity', x: 0, y: 5, w: 6, h: 4 },
+        { i: 'tasks', x: 6, y: 5, w: 6, h: 4 },
+        { i: 'board', x: 0, y: 9, w: 12, h: 3 },
+      ],
+      hiddenWidgets: [],
+    };
+    setLayouts(defaultLayout);
+    onUpdateProfile({ dashboardLayout: JSON.stringify(defaultLayout) });
+    setWidgetSettingsOpen(false);
+  }, [onUpdateProfile]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   const showUtilityWidget = useFeatureFlag('enable-utility-health');
+
+  // Item 2: smart recommendations — surface missing setup as dismissible hints.
+  const { data: recCounts } = useQuery({
+    queryKey: ['households', household?.id, 'dashboard-recommendations'],
+    queryFn: async () => {
+      const [choresRes, incomeRes] = await Promise.all([
+        api.get(`/households/${household?.id}/chores`).catch(() => ({ data: [] })),
+        api.get(`/households/${household?.id}/finance/income`).catch(() => ({ data: [] })),
+      ]);
+      return {
+        chores: Array.isArray(choresRes.data) ? choresRes.data.length : 0,
+        income: Array.isArray(incomeRes.data) ? incomeRes.data.length : 0,
+      };
+    },
+    enabled: !!household?.id && !!api,
+    staleTime: 1000 * 60 * 10,
+  });
+
+  const [dismissedRecs, setDismissedRecs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('dashboard-recommendations-dismissed') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const dismissRec = useCallback((id) => {
+    setDismissedRecs((prev) => {
+      const next = [...prev, id];
+      try {
+        localStorage.setItem('dashboard-recommendations-dismissed', JSON.stringify(next));
+      } catch {
+        /* storage unavailable — dismiss for this session only */
+      }
+      return next;
+    });
+  }, []);
+
+  const recommendations = useMemo(() => {
+    const recs = [];
+    if (recCounts && recCounts.income === 0) {
+      recs.push({
+        id: 'no-income',
+        color: 'warning',
+        text: "You haven't set up income yet — add salary or other income streams to unlock budget insights and projections.",
+        cta: 'Add income',
+        to: '../finance?tab=income',
+      });
+    }
+    if (recCounts && recCounts.chores === 0) {
+      recs.push({
+        id: 'no-chores',
+        color: 'primary',
+        text: 'No chores yet — set up recurring tasks to keep the house running and track who does what.',
+        cta: 'Add chores',
+        to: '../chores',
+      });
+    }
+    return recs.filter((r) => !dismissedRecs.includes(r.id));
+  }, [recCounts, dismissedRecs]);
 
   const widgets = {
     wealth: (
@@ -104,7 +232,7 @@ export default function HomeView() {
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Box>
             <Typography level="h2">
-              {household?.currency}
+              {currencySymbol(household?.currency)}
               {financeSummary?.netWorth?.toLocaleString() || '0.00'}
             </Typography>
             <Typography
@@ -135,12 +263,12 @@ export default function HomeView() {
                 Monthly Spend
               </Typography>
               <Typography level="h3">
-                {household?.currency}
+                {currencySymbol(household?.currency)}
                 {Math.abs(financeSummary?.spending || 0).toLocaleString()}
               </Typography>
             </Box>
             <Typography level="body-sm" color="neutral">
-              of {household?.currency}
+              of {currencySymbol(household?.currency)}
               {(financeSummary?.monthlyIncome || 2000).toLocaleString()}
             </Typography>
           </Box>
@@ -211,7 +339,7 @@ export default function HomeView() {
               <Typography level="body-xs">Finance • {getRelativeTime(yesterday)}</Typography>
             </Box>
             <Typography level="body-sm" fontWeight="bold">
-              -{household?.currency}1,200
+              -{currencySymbol(household?.currency)}1,200
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 2, py: 1.5, alignItems: 'center' }}>
@@ -278,7 +406,11 @@ export default function HomeView() {
     ),
     analytics: <AnalyticsWidget household={household} api={api} />,
     utilities: showUtilityWidget ? (
-      <UtilityHealthWidget api={api} householdId={household?.id} currency={household?.currency} />
+      <UtilityHealthWidget
+        api={api}
+        householdId={household?.id}
+        currency={currencySymbol(household?.currency)}
+      />
     ) : null,
     board: (
       <DashboardWidget title="Household Board" icon={PushPin} color="primary">
@@ -325,25 +457,108 @@ export default function HomeView() {
         </Box>
         <Stack direction="row" spacing={1}>
           <Button
-            variant="soft"
-            color="primary"
-            startDecorator={<Add />}
-            onClick={() => navigate('../shopping')}
-            onMouseEnter={() => prefetchComponent(() => import('../features/ShoppingListView'))}
+            variant="plain"
+            color="neutral"
+            startDecorator={<Tune />}
+            onClick={() => setWidgetSettingsOpen(true)}
           >
-            Add Item
+            Customize
           </Button>
-          <Button
-            variant="solid"
-            color="primary"
-            startDecorator={<Payments />}
-            onClick={() => navigate('../finance')}
-            onMouseEnter={() => prefetchComponent(() => import('../features/FinanceView'))}
-          >
-            Log Expense
-          </Button>
+          <Dropdown>
+            <MenuButton
+              variant="solid"
+              color="primary"
+              startDecorator={<Add />}
+              endDecorator={<ArrowDropDown />}
+            >
+              Quick Add
+            </MenuButton>
+            <Menu placement="bottom-end">
+              <MenuItem
+                onClick={() => {
+                  prefetchComponent(() => import('../features/ShoppingListView'));
+                  navigate('../shopping');
+                }}
+              >
+                <ListItemDecorator>
+                  <ShoppingBag />
+                </ListItemDecorator>
+                Add Item
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  prefetchComponent(() => import('../features/FinanceView'));
+                  navigate('../finance');
+                }}
+              >
+                <ListItemDecorator>
+                  <Payments />
+                </ListItemDecorator>
+                Log Expense
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  prefetchComponent(() => import('../features/ChoresView'));
+                  navigate('../chores');
+                }}
+              >
+                <ListItemDecorator>
+                  <CheckCircle />
+                </ListItemDecorator>
+                Add Chore
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  prefetchComponent(() => import('../features/CalendarView'));
+                  navigate('../calendar');
+                }}
+              >
+                <ListItemDecorator>
+                  <Event />
+                </ListItemDecorator>
+                Add Event
+              </MenuItem>
+            </Menu>
+          </Dropdown>
         </Stack>
       </Box>
+
+      {recommendations.length > 0 && (
+        <Stack spacing={1} sx={{ mb: 3 }}>
+          {recommendations.map((rec) => (
+            <Alert
+              key={rec.id}
+              color={rec.color}
+              variant="soft"
+              startDecorator={<Lightbulb />}
+              endDecorator={
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Button
+                    size="sm"
+                    color={rec.color}
+                    variant="soft"
+                    onClick={() => navigate(rec.to)}
+                  >
+                    {rec.cta}
+                  </Button>
+                  <IconButton
+                    size="sm"
+                    variant="plain"
+                    color="neutral"
+                    aria-label="Dismiss recommendation"
+                    onClick={() => dismissRec(rec.id)}
+                  >
+                    <Close fontSize="small" />
+                  </IconButton>
+                </Stack>
+              }
+              sx={{ alignItems: 'center' }}
+            >
+              {rec.text}
+            </Alert>
+          ))}
+        </Stack>
+      )}
 
       <ResponsiveGridLayout
         className="layout"
@@ -354,10 +569,70 @@ export default function HomeView() {
         draggableHandle=".widget-drag-handle"
         onLayoutChange={handleLayoutChange}
       >
-        {Object.keys(widgets).map((key) => (
-          <div key={key}>{widgets[key]}</div>
-        ))}
+        {Object.keys(widgets)
+          .filter((key) => !hiddenWidgets.includes(key))
+          .map((key) => (
+            <div key={key}>{widgets[key]}</div>
+          ))}
       </ResponsiveGridLayout>
+
+      {/* Widget Customization Modal */}
+      <Modal open={widgetSettingsOpen} onClose={() => setWidgetSettingsOpen(false)}>
+        <ModalDialog sx={{ maxWidth: 500, width: '100%' }}>
+          <DialogTitle>Customize Dashboard</DialogTitle>
+          <DialogContent>
+            <Typography level="body-sm" color="neutral" sx={{ mb: 2 }}>
+              Toggle widgets on or off. Hidden widgets will not appear on your dashboard.
+            </Typography>
+            <Stack spacing={1}>
+              {Object.keys(widgets).map((key) => (
+                <Box
+                  key={key}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    py: 1,
+                  }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography level="title-sm">
+                      {key === 'wealth' && 'Wealth Tracking'}
+                      {key === 'budget' && 'Budget Health'}
+                      {key === 'outlook' && "Today's Outlook"}
+                      {key === 'analytics' && 'Advanced Analytics'}
+                      {key === 'activity' && 'Recent Activity'}
+                      {key === 'tasks' && 'Urgent Tasks'}
+                      {key === 'board' && 'Household Board'}
+                      {key === 'utilities' && 'Utility Health'}
+                    </Typography>
+                    {hiddenWidgets.includes(key) && (
+                      <Chip size="sm" variant="soft" color="neutral">
+                        Hidden
+                      </Chip>
+                    )}
+                  </Box>
+                  <Switch
+                    checked={!hiddenWidgets.includes(key)}
+                    onChange={() => toggleWidget(key)}
+                  />
+                </Box>
+              ))}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button variant="plain" color="neutral" onClick={resetWidgetSettings}>
+              Reset to Default
+            </Button>
+            <Button variant="plain" color="neutral" onClick={() => setWidgetSettingsOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="solid" onClick={saveWidgetSettings}>
+              Save
+            </Button>
+          </DialogActions>
+        </ModalDialog>
+      </Modal>
     </Box>
   );
 }

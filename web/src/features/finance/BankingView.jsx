@@ -507,6 +507,8 @@ export default function BankingView({ financialProfileId }) {
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(selectedEmoji, isDark),
@@ -514,6 +516,12 @@ export default function BankingView({ financialProfileId }) {
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPicker({ open: true, type: 'account' })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPicker({ open: true, type: 'account' });
+                  }
+                }}
               >
                 {selectedEmoji}
               </Avatar>
@@ -521,6 +529,7 @@ export default function BankingView({ financialProfileId }) {
                 size="sm"
                 variant="solid"
                 color="primary"
+                aria-label="Edit emoji"
                 sx={{
                   position: 'absolute',
                   bottom: -4,

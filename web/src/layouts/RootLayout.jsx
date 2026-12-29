@@ -42,7 +42,11 @@ export default function RootLayout({ context }) {
       >
         Skip to main content
       </Link>
-      <Box id="main-content" component="main" sx={{ flexGrow: 1 }}>
+      {/* Plain wrapper, NOT a <main>: HouseholdLayout (and any future child layout)
+          renders the single <main id="main-content">, so the skip-link has one
+          unambiguous target and there are no nested/duplicate main landmarks.
+          Layout is unchanged from before (flexGrow:1 flex item); only the tag/id dropped. */}
+      <Box sx={{ flexGrow: 1 }}>
         <Outlet context={{ ...context, showUndoableNotification }} />
       </Box>
     </Box>

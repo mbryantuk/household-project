@@ -32,6 +32,16 @@ import LockScreen from './components/ui/LockScreen';
 import { useAppLock } from './context/AppLockContext';
 import { useAutoMode } from './hooks/useAutoMode';
 
+// Standalone pop-out window render targets (UtilityBar "pop out" buttons)
+import {
+  CalculatorPopout,
+  NotePopout,
+  SavingsPopout,
+  InvestmentsPopout,
+  PensionsPopout,
+  CalendarPopout,
+} from './pages/PopoutWindows';
+
 // Lazy Loaded Features
 const HomeView = lazy(() => import('./features/HomeView'));
 const SettingsView = lazy(() => import('./features/SettingsView'));
@@ -126,8 +136,10 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
         await api.put('/auth/profile', updates);
         if (updates.theme) setThemeId(updates.theme);
         if (updates.mode) setMode(updates.mode);
-      } catch {
+      } catch (err) {
         showNotification('Update failed.', 'danger');
+        // Rethrow so callers can skip their success toasts + roll back optimistic state
+        throw err;
       }
     },
     [api, user, setUser, setThemeId, setMode, showNotification]
@@ -204,6 +216,16 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
               }
             />
 
+            {/* UtilityBar pop-out windows: standalone widget render targets.
+                Without these routes the SPA fallback served index.html and React
+                Router rendered an empty layout → blank popup windows. */}
+            <Route path="calculator" element={<CalculatorPopout />} />
+            <Route path="note-window" element={<NotePopout />} />
+            <Route path="savings-window" element={<SavingsPopout />} />
+            <Route path="investments-window" element={<InvestmentsPopout />} />
+            <Route path="pensions-window" element={<PensionsPopout />} />
+            <Route path="calendar-window" element={<CalendarPopout />} />
+
             <Route
               path="household/:id"
               element={
@@ -221,6 +243,7 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
                   onUpdateProfile={handleUpdateProfile}
                   onLogout={logout}
                   themeId={themeId}
+                  onThemeChange={setThemeId}
                   household={household}
                   onPreviewTheme={onPreviewTheme}
                 />
@@ -241,8 +264,11 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
               />
               <Route path="calendar" element={<CalendarView />} />
               <Route path="people" element={<PeopleView />} />
+              <Route path="people/:personId" element={<PeopleView />} />
               <Route path="pets" element={<PetsView />} />
+              <Route path="pets/:petId" element={<PetsView />} />
               <Route path="house/assets" element={<AssetsView />} />
+              <Route path="house/assets/:assetId" element={<AssetsView />} />
               <Route path="house/details" element={<HouseholdDetailsView />} />
               <Route path="house/energy" element={<EnergyView />} />
               <Route path="house/water" element={<WaterView />} />
@@ -255,6 +281,7 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
               <Route path="house/notifications" element={<NotificationHistoryView />} />
               <Route path="house" element={<HouseView />} />
               <Route path="vehicles" element={<VehiclesView />} />
+              <Route path="vehicles/:vehicleId" element={<VehiclesView />} />
               <Route path="profile" element={<ProfileView />} />
               <Route path="meals" element={<MealPlannerView />} />
               <Route path="shopping" element={<ShoppingListView />} />
@@ -262,6 +289,11 @@ export default function AppInner({ themeId, setThemeId, onPreviewTheme }) {
               <Route path="finance" element={<FinanceView />} />
               <Route path="onboarding" element={<OnboardingWizard />} />
               <Route path="settings" element={<SettingsView />} />
+              {/* Unknown household sub-paths land back on the dashboard instead of a blank page */}
+              <Route
+                path="*"
+                element={<Navigate to={`/household/${householdId}/dashboard`} replace />}
+              />
             </Route>
           </Route>
         </Routes>

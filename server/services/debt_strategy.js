@@ -21,7 +21,18 @@ async function calculateDebtStrategy(tenantDb, householdId, profileId) {
 
   const parsedDebts = rawDebts
     .map((d) => {
-      const meta = d.metadata ? JSON.parse(d.metadata) : {};
+      // Guard against malformed or "null" metadata: decryptData tolerates these
+      // on read, and an unguarded JSON.parse here would 500 the whole strategy
+      // endpoint (metadata:"null" is storable via the recurring-costs API, and
+      // legacy rows may predate write-side validation). Unparseable metadata is
+      // treated as "no readable balance" → filtered out below.
+      let meta;
+      try {
+        meta = d.metadata ? JSON.parse(d.metadata) : {};
+      } catch (e) {
+        meta = {};
+      }
+      if (!meta || typeof meta !== 'object') meta = {};
       return {
         id: d.id,
         name: d.name,

@@ -9,28 +9,31 @@ export const onboardingMachine = createMachine({
   initial: 'welcome',
   states: {
     welcome: {
-      on: { NEXT: 'householdSetup' }
+      on: { NEXT: 'householdSetup', SKIP: 'complete' },
     },
     householdSetup: {
-      on: { 
+      on: {
         NEXT: 'memberSync',
-        BACK: 'welcome'
-      }
+        BACK: 'welcome',
+        SKIP: 'complete',
+      },
     },
     memberSync: {
-      on: { 
+      on: {
         NEXT: 'financeImport',
-        BACK: 'householdSetup'
-      }
+        BACK: 'householdSetup',
+        SKIP: 'complete',
+      },
     },
     financeImport: {
-      on: { 
+      on: {
         NEXT: 'complete',
-        BACK: 'memberSync'
-      }
+        BACK: 'memberSync',
+        SKIP: 'complete',
+      },
     },
     complete: {
-      type: 'final'
-    }
-  }
+      type: 'final',
+    },
+  },
 });

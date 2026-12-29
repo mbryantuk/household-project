@@ -5,7 +5,8 @@ const fs = require('fs');
 const { uploadFile, getFileLocation } = require('../services/storage');
 const { authenticateToken, requireHouseholdRole } = require('../middleware/auth');
 
-const upload = multer({ dest: '/tmp/' });
+// Cap upload size to prevent disk-exhaustion DoS via /tmp
+const upload = multer({ dest: '/tmp/', limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.post(
   '/',
@@ -19,11 +20,21 @@ router.post(
 
       const body = fs.readFileSync(file.path);
       const key = await uploadFile(req.params.hhId, file.originalname, body, file.mimetype);
-      fs.unlinkSync(file.path);
 
       res.json({ success: true, data: { key, url: getFileLocation(key) } });
     } catch (err) {
       next(err);
+    } finally {
+      // Clean up the multer temp file regardless of success/failure. Without this,
+      // a failed uploadFile (storage error, validation, etc.) would leak the temp
+      // file in /tmp/ — a slow disk-exhaustion DoS vector.
+      if (req.file?.path) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {
+          // File may not exist (already deleted or never created) — ignore
+        }
+      }
     }
   }
 );

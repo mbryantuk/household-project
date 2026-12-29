@@ -106,6 +106,10 @@ export const getAppTheme = (themeId = 'hearth', customConfig = null) => {
             body: `hsl(${h}, ${Math.min(s, 10)}%, 4%)`,
             surface: `hsl(${h}, ${Math.min(s, 8)}%, 7%)`,
             level1: `hsl(${h}, ${Math.min(s, 8)}%, 10%)`,
+            // Keep level2 themed in dark mode too (light mode tints it). Without
+            // this, background.level2 falls back to Joy's neutral default and
+            // looks off-hue next to the tinted light value.
+            level2: `hsl(${h}, ${Math.min(s, 8)}%, 13%)`,
           },
           primary: {
             500: primaryColor,

@@ -146,11 +146,24 @@ export default function FloatingCalendar({
           Calendar
         </Typography>
         {!isPopout && (
-          <IconButton size="sm" variant="plain" color="inherit" onClick={onPopout}>
+          <IconButton
+            size="sm"
+            variant="plain"
+            color="inherit"
+            onClick={onPopout}
+            aria-label="Pop out"
+          >
             <OpenInNew fontSize="inherit" />
           </IconButton>
         )}
-        <IconButton size="sm" variant="plain" color="inherit" onClick={onClose} sx={{ ml: 1 }}>
+        <IconButton
+          size="sm"
+          variant="plain"
+          color="inherit"
+          onClick={onClose}
+          aria-label="Close"
+          sx={{ ml: 1 }}
+        >
           <Close fontSize="small" />
         </IconButton>
       </Box>
@@ -163,10 +176,18 @@ export default function FloatingCalendar({
             {currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
           </Typography>
           <Box>
-            <IconButton size="sm" onClick={() => setCurrentDate(new Date(year, month - 1, 1))}>
+            <IconButton
+              size="sm"
+              onClick={() => setCurrentDate(new Date(year, month - 1, 1))}
+              aria-label="Previous month"
+            >
               <ChevronLeft fontSize="small" />
             </IconButton>
-            <IconButton size="sm" onClick={() => setCurrentDate(new Date(year, month + 1, 1))}>
+            <IconButton
+              size="sm"
+              onClick={() => setCurrentDate(new Date(year, month + 1, 1))}
+              aria-label="Next month"
+            >
               <ChevronRight fontSize="small" />
             </IconButton>
           </Box>
@@ -197,6 +218,11 @@ export default function FloatingCalendar({
                   variant={isSelected ? 'solid' : 'plain'}
                   color={isSelected ? 'primary' : 'neutral'}
                   onClick={() => setSelectedDate(d.date)}
+                  aria-label={`Select ${d.date.toLocaleDateString('en-GB', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}`}
                   sx={{
                     opacity: d.isCurrentMonth ? 1 : 0.3,
                     minHeight: 28,

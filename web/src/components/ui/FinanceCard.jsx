@@ -65,12 +65,24 @@ export default function FinanceCard({
           </Typography>
           <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end', mb: 0.5 }}>
             {onRemoveFunds && (
-              <IconButton size="sm" variant="soft" color="danger" onClick={onRemoveFunds}>
+              <IconButton
+                size="sm"
+                variant="soft"
+                color="danger"
+                onClick={onRemoveFunds}
+                aria-label={title ? `Remove funds from ${title}` : 'Remove funds'}
+              >
                 <Remove fontSize="small" />
               </IconButton>
             )}
             {onAddFunds && (
-              <IconButton size="sm" variant="soft" color="success" onClick={onAddFunds}>
+              <IconButton
+                size="sm"
+                variant="soft"
+                color="success"
+                onClick={onAddFunds}
+                aria-label={title ? `Add funds to ${title}` : 'Add funds'}
+              >
                 <Add fontSize="small" />
               </IconButton>
             )}
@@ -106,7 +118,12 @@ export default function FinanceCard({
             </Avatar>
           ))}
           {onAssign && (
-            <IconButton size="sm" onClick={onAssign} sx={{ borderRadius: '50%' }}>
+            <IconButton
+              size="sm"
+              onClick={onAssign}
+              sx={{ borderRadius: '50%' }}
+              aria-label={title ? `Assign members to ${title}` : 'Assign members'}
+            >
               <GroupAdd />
             </IconButton>
           )}
@@ -115,12 +132,17 @@ export default function FinanceCard({
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
           {extraActions}
           {onEdit && (
-            <IconButton size="sm" onClick={onEdit}>
+            <IconButton size="sm" onClick={onEdit} aria-label={title ? `Edit ${title}` : 'Edit'}>
               <Edit />
             </IconButton>
           )}
           {onDelete && (
-            <IconButton size="sm" color="danger" onClick={onDelete}>
+            <IconButton
+              size="sm"
+              color="danger"
+              onClick={onDelete}
+              aria-label={title ? `Delete ${title}` : 'Delete'}
+            >
               <Delete />
             </IconButton>
           )}

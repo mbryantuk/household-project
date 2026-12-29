@@ -76,10 +76,10 @@ router.put('/:id', authenticateToken, requireHouseholdRole('admin'), useTenantDb
  * DELETE /api/households/:id/finance/profiles/:id
  */
 router.delete('/:id', authenticateToken, requireHouseholdRole('admin'), useTenantDb, (req, res) => {
-  // Prevent deleting the default profile
+  // Prevent deleting the default profile (scoped to this household to avoid cross-household probing)
   req.tenantDb.get(
-    'SELECT is_default FROM finance_profiles WHERE id = ?',
-    [req.params.id],
+    'SELECT is_default FROM finance_profiles WHERE id = ? AND household_id = ?',
+    [req.params.id, req.hhId],
     (err, row) => {
       if (err) return response.error(res, err.message);
       if (row && row.is_default) {

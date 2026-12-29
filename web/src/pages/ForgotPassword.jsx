@@ -30,14 +30,15 @@ export default function ForgotPassword() {
   return (
     <Box
       sx={{
+        // Scroll container (#root is overflow:hidden); margin:auto child
+        // centers when it fits, stays scrollable when it doesn't.
         display: 'flex',
         height: '100dvh',
-        alignItems: 'center',
-        justifyContent: 'center',
+        overflowY: 'auto',
         bgcolor: 'background.level1',
       }}
     >
-      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw' }}>
+      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw', margin: 'auto' }}>
         <Typography level="h2" textAlign="center">
           {APP_NAME}
         </Typography>

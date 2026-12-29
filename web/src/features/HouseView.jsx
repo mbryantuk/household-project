@@ -48,7 +48,6 @@ import {
   ElectricBolt,
   DeleteSweep,
   AccountBalance,
-  Pulse,
   CheckCircle,
   Group as GuestIcon,
   Thermostat,
@@ -95,32 +94,71 @@ const ResidentGrid = ({ title, icon, members = [], isDark, navigate, onAdd }) =>
             ({members.length})
           </Box>
         </Typography>
-        <IconButton size="sm" variant="plain" onClick={onAdd} color="primary">
+        <IconButton
+          size="sm"
+          variant="plain"
+          onClick={onAdd}
+          color="primary"
+          aria-label="Add member"
+        >
           <Add />
         </IconButton>
       </Box>
       <Grid container spacing={2}>
         {members.length === 0 && (
           <Grid xs={12}>
-            <Typography
-              level="body-sm"
-              color="neutral"
-              textAlign="center"
-              sx={{ py: 2, border: '1px dashed', borderColor: 'divider', borderRadius: 'sm' }}
+            <Stack
+              spacing={1.5}
+              sx={{
+                alignItems: 'center',
+                py: 3,
+                border: '1px dashed',
+                borderColor: 'divider',
+                borderRadius: 'md',
+                bgcolor: 'background.level1',
+              }}
             >
-              No {title.toLowerCase()} recorded.
-            </Typography>
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '50%',
+                  bgcolor: 'background.surface',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Groups sx={{ fontSize: 24, color: 'neutral.400' }} />
+              </Box>
+              <Typography level="body-md" sx={{ fontWeight: 600 }}>
+                No {title.toLowerCase()} recorded
+              </Typography>
+              <Typography level="body-xs" color="neutral">
+                Add {title.toLowerCase()} to get started
+              </Typography>
+            </Stack>
           </Grid>
         )}
         {members.map((m) => (
           <Grid key={m.id} xs={12} sm={6}>
             <Sheet
               variant="soft"
+              role="button"
+              tabIndex={0}
               onClick={() =>
                 navigate(
                   `/household/${m.household_id}/${m.type === 'pet' ? 'pets' : 'people'}/${m.id}`
                 )
               }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate(
+                    `/household/${m.household_id}/${m.type === 'pet' ? 'pets' : 'people'}/${m.id}`
+                  );
+                }
+              }}
               sx={{
                 p: 1.5,
                 borderRadius: 'md',
@@ -145,9 +183,13 @@ const ResidentGrid = ({ title, icon, members = [], isDark, navigate, onAdd }) =>
                   </Typography>
                 )}
               </Box>
-              <IconButton size="sm" variant="plain">
-                <ArrowForward fontSize="small" />
-              </IconButton>
+              {/* Decorative affordance — the whole Sheet above is the click target,
+                  so a nested button here would be a dead nested-interactive element. */}
+              <ArrowForward
+                fontSize="small"
+                sx={{ opacity: 0.5, flexShrink: 0 }}
+                aria-hidden="true"
+              />
             </Sheet>
           </Grid>
         ))}
@@ -160,6 +202,7 @@ export default function HouseView() {
   const {
     api,
     household,
+    user,
     members = [],
     vehicles = [],
     isDark,
@@ -169,13 +212,14 @@ export default function HouseView() {
   const [houseDetails, setHouseDetails] = useState(null);
 
   const fetchHouseData = useCallback(async () => {
+    if (!household?.id) return;
     try {
-      const detailRes = await api.get(`/households/${household.id}/details`);
+      const detailRes = await api.get(`/households/${household?.id}/details`);
       setHouseDetails(detailRes.data);
     } catch (err) {
       console.error('Failed to fetch house data', err);
     }
-  }, [api, household.id]);
+  }, [api, household?.id]);
 
   useEffect(() => {
     fetchHouseData();
@@ -183,8 +227,9 @@ export default function HouseView() {
 
   const enabledModules = useMemo(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];
@@ -206,7 +251,8 @@ export default function HouseView() {
 
   // Address for Map
   const address = useMemo(() => {
-    const parts = [household.address_street, household.address_city, household.address_zip].filter(
+    // Household fields are camelCase (Drizzle maps address_street -> addressStreet).
+    const parts = [household?.addressStreet, household?.addressCity, household?.addressZip].filter(
       Boolean
     );
     return parts.join(', ');
@@ -220,30 +266,30 @@ export default function HouseView() {
   ];
 
   const { data: serviceStatus = [] } = useQuery({
-    queryKey: ['households', household.id, 'service-status'],
-    queryFn: () => api.get(`/households/${household.id}/details/status`).then((res) => res.data),
-    enabled: !!household.id,
+    queryKey: ['households', household?.id, 'service-status'],
+    queryFn: () => api.get(`/households/${household?.id}/details/status`).then((res) => res.data),
+    enabled: !!household?.id,
   });
 
   const { data: smartHomeDevices = [] } = useQuery({
-    queryKey: ['households', household.id, 'smart-home'],
+    queryKey: ['households', household?.id, 'smart-home'],
     queryFn: () =>
-      api.get(`/households/${household.id}/details/smart-home`).then((res) => res.data),
-    enabled: !!household.id,
+      api.get(`/households/${household?.id}/details/smart-home`).then((res) => res.data),
+    enabled: !!household?.id,
   });
 
   const { data: greenScore = { score: 50, rating: 'Bronze', factors: [] } } = useQuery({
-    queryKey: ['households', household.id, 'green-score'],
+    queryKey: ['households', household?.id, 'green-score'],
     queryFn: () =>
-      api.get(`/households/${household.id}/details/green-score`).then((res) => res.data),
-    enabled: !!household.id,
+      api.get(`/households/${household?.id}/details/green-score`).then((res) => res.data),
+    enabled: !!household?.id,
   });
 
   const [generatingGuest, setGeneratingGuest] = useState(false);
   const handleGenerateGuestLink = async () => {
     setGeneratingGuest(true);
     try {
-      const res = await api.post(`/households/${household.id}/guest-token`);
+      const res = await api.post(`/households/${household?.id}/guest-token`);
       const link = `${window.location.origin}/guest/${res.data.token}`;
       navigator.clipboard.writeText(link);
       showNotification('Guest link generated and copied to clipboard!', 'success');
@@ -258,9 +304,15 @@ export default function HouseView() {
     <Box data-testid="house-view" sx={{ width: '100%', mx: 'auto', pb: 8 }}>
       {/* Breadcrumbs */}
       <Breadcrumbs separator={<ChevronRight fontSize="sm" />} sx={{ px: 0, mb: 2 }}>
-        <Link color="neutral" href={`/household/${household.id}/dashboard`}>
-          <Home />
-        </Link>
+        {household?.id && (
+          <Link
+            color="neutral"
+            href={`/household/${household?.id}/dashboard`}
+            aria-label="Go to dashboard"
+          >
+            <Home />
+          </Link>
+        )}
         <Typography color="primary" fontWeight="lg">
           House Hub
         </Typography>
@@ -290,21 +342,23 @@ export default function HouseView() {
           >
             {household?.avatar || '🏠'}
           </Avatar>
-          <Box>
-            <Typography level="h2">{household?.name || 'House Hub'}</Typography>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography level="h2" sx={{ overflowWrap: 'anywhere' }}>
+              {household?.name || 'House Hub'}
+            </Typography>
             <Typography level="body-sm" color="neutral" startDecorator={<Home />}>
               {houseDetails?.property_type || 'Property'} • {houseDetails?.tenure || 'Freehold'}
             </Typography>
           </Box>
         </Box>
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
           <QRCodeGenerator
             title="WiFi QR"
             subtitle="Scan to connect to the household WiFi network instantly."
             fetchUrl={`/households/${household?.id}/details/share/wifi`}
             api={api}
           />
-          {household?.user_role === 'admin' && (
+          {user?.role === 'admin' && (
             <>
               <Button
                 variant="soft"
@@ -382,7 +436,15 @@ export default function HouseView() {
                     <Sheet
                       variant="soft"
                       color={u.color}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(u.to)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(u.to);
+                        }
+                      }}
                       sx={{
                         p: 2,
                         borderRadius: 'md',
@@ -414,7 +476,7 @@ export default function HouseView() {
               members={groups.adults}
               isDark={isDark}
               navigate={navigate}
-              onAdd={() => navigate(`/household/${household.id}/people/new`)}
+              onAdd={() => navigate(`/household/${household?.id}/people/new`)}
             />
             <ResidentGrid
               title="Children"
@@ -422,7 +484,7 @@ export default function HouseView() {
               members={groups.children}
               isDark={isDark}
               navigate={navigate}
-              onAdd={() => navigate(`/household/${household.id}/people/new`)}
+              onAdd={() => navigate(`/household/${household?.id}/people/new`)}
             />
 
             {/* Fleet Section */}
@@ -445,8 +507,9 @@ export default function HouseView() {
                   <IconButton
                     size="sm"
                     variant="plain"
-                    onClick={() => navigate(`/household/${household.id}/vehicles/new`)}
+                    onClick={() => navigate(`/household/${household?.id}/vehicles/new`)}
                     color="primary"
+                    aria-label="Add vehicle"
                   >
                     <Add />
                   </IconButton>
@@ -454,25 +517,45 @@ export default function HouseView() {
                 <Grid container spacing={2}>
                   {vehicles.length === 0 && (
                     <Grid xs={12}>
-                      <Typography
-                        level="body-sm"
-                        color="neutral"
-                        textAlign="center"
+                      <Stack
+                        spacing={1.5}
                         sx={{
-                          py: 2,
+                          alignItems: 'center',
+                          py: 3,
                           border: '1px dashed',
                           borderColor: 'divider',
-                          borderRadius: 'sm',
+                          borderRadius: 'md',
+                          bgcolor: 'background.level1',
                         }}
                       >
-                        No vehicles registered.
-                      </Typography>
+                        <Box
+                          sx={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: '50%',
+                            bgcolor: 'background.surface',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <DirectionsCar sx={{ fontSize: 24, color: 'neutral.400' }} />
+                        </Box>
+                        <Typography level="body-md" sx={{ fontWeight: 600 }}>
+                          No vehicles registered
+                        </Typography>
+                        <Typography level="body-xs" color="neutral">
+                          Add vehicles to track maintenance and MOT dates
+                        </Typography>
+                      </Stack>
                     </Grid>
                   )}
                   {vehicles.map((v) => (
                     <Grid key={v.id} xs={12} sm={6}>
                       <Sheet
                         variant="soft"
+                        role="button"
+                        tabIndex={0}
                         sx={{
                           p: 1.5,
                           borderRadius: 'md',
@@ -483,7 +566,13 @@ export default function HouseView() {
                           transition: 'all 0.2s',
                           '&:hover': { bgcolor: 'primary.softBg', transform: 'translateX(4px)' },
                         }}
-                        onClick={() => navigate(`/household/${household.id}/vehicles/${v.id}`)}
+                        onClick={() => navigate(`/household/${household?.id}/vehicles/${v.id}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigate(`/household/${household?.id}/vehicles/${v.id}`);
+                          }
+                        }}
                       >
                         <Avatar size="md" sx={{ bgcolor: getEmojiColor(v.emoji || '🚗', isDark) }}>
                           {v.emoji || '🚗'}
@@ -496,9 +585,11 @@ export default function HouseView() {
                             {v.registration || 'No Plate'}
                           </Typography>
                         </Box>
-                        <IconButton size="sm" variant="plain">
-                          <ArrowForward fontSize="small" />
-                        </IconButton>
+                        <ArrowForward
+                          fontSize="small"
+                          sx={{ opacity: 0.5, flexShrink: 0 }}
+                          aria-hidden="true"
+                        />
                       </Sheet>
                     </Grid>
                   ))}
@@ -526,8 +617,9 @@ export default function HouseView() {
                   <IconButton
                     size="sm"
                     variant="plain"
-                    onClick={() => navigate(`/household/${household.id}/pets/new`)}
+                    onClick={() => navigate(`/household/${household?.id}/pets/new`)}
                     color="primary"
+                    aria-label="Add pet"
                   >
                     <Add />
                   </IconButton>
@@ -535,25 +627,45 @@ export default function HouseView() {
                 <Grid container spacing={2}>
                   {groups.pets.length === 0 && (
                     <Grid xs={12}>
-                      <Typography
-                        level="body-sm"
-                        color="neutral"
-                        textAlign="center"
+                      <Stack
+                        spacing={1.5}
                         sx={{
-                          py: 2,
+                          alignItems: 'center',
+                          py: 3,
                           border: '1px dashed',
                           borderColor: 'divider',
-                          borderRadius: 'sm',
+                          borderRadius: 'md',
+                          bgcolor: 'background.level1',
                         }}
                       >
-                        No pets found.
-                      </Typography>
+                        <Box
+                          sx={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: '50%',
+                            bgcolor: 'background.surface',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Pets sx={{ fontSize: 24, color: 'neutral.400' }} />
+                        </Box>
+                        <Typography level="body-md" sx={{ fontWeight: 600 }}>
+                          No pets added
+                        </Typography>
+                        <Typography level="body-xs" color="neutral">
+                          Add pets to track vet appointments and details
+                        </Typography>
+                      </Stack>
                     </Grid>
                   )}
                   {groups.pets.map((p) => (
                     <Grid key={p.id} xs={12} sm={6}>
                       <Sheet
                         variant="soft"
+                        role="button"
+                        tabIndex={0}
                         sx={{
                           p: 1.5,
                           borderRadius: 'md',
@@ -564,7 +676,13 @@ export default function HouseView() {
                           transition: 'all 0.2s',
                           '&:hover': { bgcolor: 'primary.softBg', transform: 'translateX(4px)' },
                         }}
-                        onClick={() => navigate(`/household/${household.id}/pets/${p.id}`)}
+                        onClick={() => navigate(`/household/${household?.id}/pets/${p.id}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigate(`/household/${household?.id}/pets/${p.id}`);
+                          }
+                        }}
                       >
                         <Avatar size="md" sx={{ bgcolor: getEmojiColor(p.emoji || '🐾', isDark) }}>
                           {p.emoji || '🐾'}
@@ -577,9 +695,11 @@ export default function HouseView() {
                             {p.species} • {p.breed || 'Mixed'}
                           </Typography>
                         </Box>
-                        <IconButton size="sm" variant="plain">
-                          <ArrowForward fontSize="small" />
-                        </IconButton>
+                        <ArrowForward
+                          fontSize="small"
+                          sx={{ opacity: 0.5, flexShrink: 0 }}
+                          aria-hidden="true"
+                        />
                       </Sheet>
                     </Grid>
                   ))}
@@ -626,7 +746,7 @@ export default function HouseView() {
                   <Button
                     variant="plain"
                     size="sm"
-                    onClick={() => navigate(`/household/${household.id}/house/details`)}
+                    onClick={() => navigate(`/household/${household?.id}/house/details`)}
                   >
                     Set Address
                   </Button>

@@ -54,7 +54,7 @@ async function ensureHouseholdSchema(db, id) {
   }
 
   tenantInitPromises[id] = new Promise((resolve, reject) => {
-    initializeHouseholdSchema(db)
+    initializeHouseholdSchema(db, id)
       .then(() => {
         // Because db.serialize queues operations, this dummy query will
         // only execute after the schema initialization queue finishes.
@@ -67,6 +67,19 @@ async function ensureHouseholdSchema(db, id) {
   });
 
   return await tenantInitPromises[id];
+}
+
+/**
+ * GET TENANT DB (SQLite) — ensures the schema exists, then returns the handle.
+ * Convenience wrapper used by services that only have a household id (not a
+ * req.tenantDb from the useTenantDb middleware). Idempotent: getHouseholdDb
+ * caches the handle and ensureHouseholdSchema caches init + uses
+ * CREATE TABLE IF NOT EXISTS, so repeated calls are cheap.
+ */
+async function getTenantDb(id) {
+  const db = getHouseholdDb(id);
+  await ensureHouseholdSchema(db, id);
+  return db;
 }
 
 /**
@@ -109,6 +122,7 @@ module.exports = {
   globalDb,
   getHouseholdDb,
   ensureHouseholdSchema,
+  getTenantDb,
   dbGet,
   dbAll,
   dbRun,

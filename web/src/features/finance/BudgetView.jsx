@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { useHousehold } from '../../context/HouseholdContext';
 import {
   Box,
   Typography,
@@ -379,7 +380,12 @@ const IncomeSourceCard = ({ inc, onUpdate, onDelete }) => {
               sx={{ width: 70, fontWeight: 'bold' }}
               slotProps={{ input: { step: '0.01', style: { textAlign: 'right', padding: '4px' } } }}
             />
-            <IconButton size="sm" color="success" onClick={handleSave}>
+            <IconButton
+              size="sm"
+              color="success"
+              onClick={handleSave}
+              aria-label={`Save ${inc.label}`}
+            >
               <CheckCircle sx={{ fontSize: '1.2rem' }} />
             </IconButton>
           </Stack>
@@ -393,7 +399,12 @@ const IncomeSourceCard = ({ inc, onUpdate, onDelete }) => {
               {formatCurrency(inc.amount)}
             </Typography>
             {!inc.isPaid && (
-              <IconButton size="sm" variant="plain" onClick={() => setIsEditing(true)}>
+              <IconButton
+                size="sm"
+                variant="plain"
+                onClick={() => setIsEditing(true)}
+                aria-label={`Edit ${inc.label}`}
+              >
                 <CalendarMonth sx={{ fontSize: '1rem', opacity: 0.6 }} />
               </IconButton>
             )}
@@ -402,6 +413,7 @@ const IncomeSourceCard = ({ inc, onUpdate, onDelete }) => {
                 size="sm"
                 variant="plain"
                 color="danger"
+                aria-label={`Delete ${inc.label}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete(inc.id);
@@ -435,9 +447,12 @@ export default function BudgetView({ financialProfileId }) {
     isDark,
     showNotification,
     members = [],
-    setStatusBarData,
     confirmAction,
   } = useOutletContext();
+  // setStatusBarData lives in HouseholdContext (useHousehold), not the route
+  // outlet context — pulling it from useOutletContext() yielded undefined and
+  // crashed the budget tab (TypeError: setStatusBarData is not a function).
+  const { setStatusBarData } = useHousehold();
   const [loading, setLoading] = useState(true);
   const [savingProgress, setSavingProgress] = useState(new Set());
   const [viewDate, setViewDate] = useState(new Date());
@@ -540,7 +555,7 @@ export default function BudgetView({ financialProfileId }) {
           api.get(`/households/${householdId}/finance/savings${q}`),
           api.get(`/households/${householdId}/finance/investments${q}`),
           api.get(`/households/${householdId}/finance/current-accounts${q}`),
-          api.get(`/households/${householdId}/dates`),
+          api.get(`/households/${householdId}/calendar`),
           api.get(`/households/${householdId}/finance/mortgages${q}`),
           api.get(`/households/${householdId}/finance/vehicle-finance${q}`),
           api.get(`/households/${householdId}/details`),
@@ -1118,6 +1133,12 @@ export default function BudgetView({ financialProfileId }) {
           datesToAdd.push(
             getAdjustedDate(charge.day_of_month, charge.adjust_for_working_day, startDate)
           );
+        } else if (freq && freq !== 'one_off') {
+          // Fallback: recurring cost with no anchor date and no day_of_month
+          // Add it once at the start of the budget period so it's not silently dropped
+          datesToAdd.push(
+            charge.adjust_for_working_day ? getNextWorkingDay(startDate) : new Date(startDate)
+          );
         }
 
         let icon = <Receipt />;
@@ -1177,7 +1198,7 @@ export default function BudgetView({ financialProfileId }) {
         cc,
         'credit_card',
         `${cc.card_name}`,
-        0,
+        cc.current_balance || 0, // FIXED: Use actual balance instead of hardcoded 0
         getAdjustedDate(cc.payment_day || 1, true, startDate),
         <CreditCard />,
         'credit_card',
@@ -1230,8 +1251,8 @@ export default function BudgetView({ financialProfileId }) {
         pot,
         'pot',
         pot.name,
-        0,
-        getAdjustedDate(pot.deposit_day || 1, false, startDate),
+        pot.current_amount || 0, // FIXED: Use actual amount instead of hardcoded 0
+        getAdjustedDate(pot.parent_deposit_day || 1, false, startDate),
         <SavingsIcon />,
         'savings',
         'wealth'
@@ -1887,7 +1908,15 @@ export default function BudgetView({ financialProfileId }) {
       <Box
         component="tr"
         key={exp.key}
+        role="button"
+        tabIndex={0}
         onClick={() => handleSelectToggle(exp.key)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleSelectToggle(exp.key);
+          }
+        }}
         sx={{
           cursor: 'pointer',
           bgcolor: getBgColor(),
@@ -1985,6 +2014,7 @@ export default function BudgetView({ financialProfileId }) {
             size="sm"
             variant="plain"
             color="danger"
+            aria-label="Disable item"
             onClick={(e) => {
               e.stopPropagation();
               handleDisableItem(exp.key, exp.frequency, exp.id);
@@ -2107,6 +2137,7 @@ export default function BudgetView({ financialProfileId }) {
                   size="sm"
                   variant="plain"
                   color="danger"
+                  aria-label="Disable item"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleDisableItem(exp.key, exp.frequency, exp.id);
@@ -2244,7 +2275,18 @@ export default function BudgetView({ financialProfileId }) {
                       }}
                     />
                   </th>
-                  <th onClick={() => requestSort('label')} style={{ cursor: 'pointer' }}>
+                  <th
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => requestSort('label')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        requestSort('label');
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       Item{' '}
                       <Sort
@@ -2253,7 +2295,15 @@ export default function BudgetView({ financialProfileId }) {
                     </Box>
                   </th>
                   <th
+                    role="button"
+                    tabIndex={0}
                     onClick={() => requestSort('category')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        requestSort('category');
+                      }
+                    }}
                     style={{ width: 140, cursor: 'pointer' }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -2267,7 +2317,15 @@ export default function BudgetView({ financialProfileId }) {
                     </Box>
                   </th>
                   <th
+                    role="button"
+                    tabIndex={0}
                     onClick={() => requestSort('computedDate')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        requestSort('computedDate');
+                      }
+                    }}
                     style={{ width: 160, cursor: 'pointer' }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -2281,7 +2339,15 @@ export default function BudgetView({ financialProfileId }) {
                     </Box>
                   </th>
                   <th
+                    role="button"
+                    tabIndex={0}
                     onClick={() => requestSort('amount')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        requestSort('amount');
+                      }
+                    }}
                     style={{ width: 110, textAlign: 'right', cursor: 'pointer' }}
                   >
                     <Box
@@ -2331,7 +2397,11 @@ export default function BudgetView({ financialProfileId }) {
             justifyContent: { xs: 'center', md: 'flex-start' },
           }}
         >
-          <IconButton variant="outlined" onClick={() => setViewDate(addMonths(viewDate, -1))}>
+          <IconButton
+            variant="outlined"
+            onClick={() => setViewDate(addMonths(viewDate, -1))}
+            aria-label="Previous month"
+          >
             <ChevronLeft />
           </IconButton>
           <Box sx={{ textAlign: 'center' }}>
@@ -2350,7 +2420,11 @@ export default function BudgetView({ financialProfileId }) {
               {format(cycleData.startDate, 'do MMM')} to {format(cycleData.endDate, 'do MMM')}
             </Typography>
           </Box>
-          <IconButton variant="outlined" onClick={() => setViewDate(addMonths(viewDate, 1))}>
+          <IconButton
+            variant="outlined"
+            onClick={() => setViewDate(addMonths(viewDate, 1))}
+            aria-label="Next month"
+          >
             <ChevronRight />
           </IconButton>
         </Box>
@@ -2368,7 +2442,12 @@ export default function BudgetView({ financialProfileId }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             endDecorator={
               searchQuery && (
-                <IconButton variant="plain" size="sm" onClick={() => setSearchQuery('')}>
+                <IconButton
+                  variant="plain"
+                  size="sm"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                >
                   <Clear />
                 </IconButton>
               )

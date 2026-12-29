@@ -42,6 +42,7 @@ export default function ScrollToTop({ scrollRef }) {
         color="primary"
         size="lg"
         onClick={scrollToTop}
+        aria-label="Scroll to top"
         sx={{
           borderRadius: '50%',
           boxShadow: 'md',

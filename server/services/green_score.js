@@ -1,5 +1,4 @@
-const { dbAll, getHouseholdDb } = require('../db');
-const { getTenantDb } = require('../db/index');
+const { dbAll, getTenantDb } = require('../db');
 const logger = require('../utils/logger');
 
 /**
@@ -11,12 +10,16 @@ async function calculateGreenScore(householdId) {
     const tenantDb = await getTenantDb(householdId);
 
     // 1. Energy factor (Last 30 days usage)
+    // ORDER BY reading_date ASC so [0] is the OLDEST and [last] the NEWEST
+    // reading. Without it SQLite returns insertion (rowid) order, so backfilled
+    // / out-of-order readings would invert the trend below.
     const energyReadings = await dbAll(
       tenantDb,
       `
-      SELECT value FROM utility_readings 
-      WHERE household_id = ? AND utility_type = 'energy' 
+      SELECT value FROM utility_readings
+      WHERE household_id = ? AND utility_type = 'energy'
         AND reading_date >= date('now', '-30 days')
+      ORDER BY reading_date ASC
     `,
       [householdId]
     );
@@ -27,8 +30,12 @@ async function calculateGreenScore(householdId) {
       'SELECT waste_type FROM waste_accounts WHERE household_id = ? AND deleted_at IS NULL',
       [householdId]
     );
+    // waste_type is nullable (no NOT NULL/default) and the waste-account API
+    // doesn't validate it, so a NULL row is reachable. Guard against it — a
+    // bare .toLowerCase() on NULL throws, and the outer catch would zero the
+    // whole household's score over one bad row.
     const hasRecycling = wasteAccounts.some((w) =>
-      w.waste_type.toLowerCase().includes('recycling')
+      (w.waste_type || '').toLowerCase().includes('recycling')
     );
 
     // Base score 50

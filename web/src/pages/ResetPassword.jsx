@@ -43,9 +43,15 @@ export default function ResetPassword() {
   if (!token) {
     return (
       <Box
-        sx={{ display: 'flex', height: '100dvh', alignItems: 'center', justifyContent: 'center' }}
+        sx={{
+          display: 'flex',
+          height: '100dvh',
+          overflowY: 'auto',
+        }}
       >
-        <Alert color="danger">Invalid reset link. Please request a new one.</Alert>
+        <Alert color="danger" sx={{ margin: 'auto' }}>
+          Invalid reset link. Please request a new one.
+        </Alert>
       </Box>
     );
   }
@@ -53,14 +59,15 @@ export default function ResetPassword() {
   return (
     <Box
       sx={{
+        // Scroll container (#root is overflow:hidden); margin:auto child
+        // centers when it fits, stays scrollable when it doesn't.
         display: 'flex',
         height: '100dvh',
-        alignItems: 'center',
-        justifyContent: 'center',
+        overflowY: 'auto',
         bgcolor: 'background.level1',
       }}
     >
-      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw' }}>
+      <Stack spacing={3} sx={{ width: 400, maxWidth: '95vw', margin: 'auto' }}>
         <Typography level="h2" textAlign="center">
           {APP_NAME}
         </Typography>

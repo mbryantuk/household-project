@@ -100,7 +100,7 @@ export default function ChargesView({ financialProfileId }) {
           showNotification('Charge deleted.', 'neutral');
           fetchData();
         } catch {
-          alert('Failed to delete');
+          showNotification('Failed to delete', 'danger');
         }
       }
     );
@@ -161,7 +161,7 @@ export default function ChargesView({ financialProfileId }) {
               <tr key={charge.id}>
                 <td>
                   <Typography level="title-sm">{charge.name}</Typography>
-                  <Typography level="body-xs">{charge.category}</Typography>
+                  <Typography level="body-xs">{charge.category_id}</Typography>
                 </td>
                 <td>
                   <Typography fontWeight="bold" color="danger">
@@ -184,7 +184,7 @@ export default function ChargesView({ financialProfileId }) {
                   </Chip>
                 </td>
                 <td>
-                  {charge.payment_day}
+                  {charge.day_of_month}
                   {charge.adjust_for_working_day && (
                     <Chip
                       size="sm"
@@ -198,13 +198,19 @@ export default function ChargesView({ financialProfileId }) {
                 </td>
                 <td>
                   <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                    <IconButton size="sm" variant="plain" onClick={() => handleEdit(charge)}>
+                    <IconButton
+                      size="sm"
+                      variant="plain"
+                      onClick={() => handleEdit(charge)}
+                      aria-label={`Edit ${charge.name}`}
+                    >
                       <Edit />
                     </IconButton>
                     <IconButton
                       size="sm"
                       variant="plain"
                       color="danger"
+                      aria-label={`Delete ${charge.name}`}
                       onClick={() => handleDelete(charge.id)}
                     >
                       <Delete />
@@ -242,13 +248,16 @@ export default function ChargesView({ financialProfileId }) {
                   <Grid xs={6}>
                     <AppSelect
                       label="Category"
-                      name="category"
-                      defaultValue={charges.find((c) => c.id === editingId)?.category || 'Bill'}
+                      name="category_id"
+                      defaultValue={
+                        charges.find((c) => c.id === editingId)?.category_id || 'utility'
+                      }
                       options={[
-                        { value: 'bill', label: 'Bill' },
+                        { value: 'utility', label: 'Utility / Bill' },
+                        { value: 'council_tax', label: 'Council Tax' },
                         { value: 'insurance', label: 'Insurance' },
                         { value: 'subscription', label: 'Subscription' },
-                        { value: 'tax', label: 'Tax' },
+                        { value: 'other', label: 'Other' },
                       ]}
                     />
                   </Grid>
@@ -268,11 +277,11 @@ export default function ChargesView({ financialProfileId }) {
                     <FormControl required>
                       <FormLabel>Payment Day</FormLabel>
                       <Input
-                        name="payment_day"
+                        name="day_of_month"
                         type="number"
                         min="1"
                         max="31"
-                        defaultValue={charges.find((c) => c.id === editingId)?.payment_day}
+                        defaultValue={charges.find((c) => c.id === editingId)?.day_of_month}
                       />
                     </FormControl>
                   </Grid>

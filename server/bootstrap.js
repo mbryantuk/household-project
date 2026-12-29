@@ -6,13 +6,24 @@ async function bootstrap(db) {
     // Ensure Materialized View exists
     await db.execute(sql`
       CREATE MATERIALIZED VIEW IF NOT EXISTS audit_log_stats AS
-      SELECT 
-        household_id, 
-        action, 
+      SELECT
+        household_id,
+        action,
         COUNT(*) as action_count,
         MAX(created_at) as last_action_at
       FROM audit_logs
       GROUP BY household_id, action
+    `);
+
+    // CONCURRENTLY refresh requires a unique index with no WHERE clause —
+    // without it the nightly REFRESH_MATERIALIZED_VIEWS job (queue.js) fails
+    // every run ("cannot refresh materialized view concurrently") and the
+    // view is never updated. The GROUP BY columns are the natural key.
+    // IF NOT EXISTS makes this idempotent and repairs databases where the
+    // view was created before the index existed.
+    await db.execute(sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS audit_log_stats_household_action_idx
+      ON audit_log_stats (household_id, action)
     `);
 
     const adminEmail = 'mbryantuk@gmail.com';

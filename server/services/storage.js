@@ -25,6 +25,25 @@ if (config.STORAGE_DRIVER === 's3') {
 }
 
 /**
+ * SECURITY: Sanitize a client-supplied filename to prevent path traversal.
+ * Normalizes backslashes, then drops empty/'.'/'..' path segments — this blocks
+ * ../ sequences while preserving legitimate subdirectories (e.g. the trusted
+ * "backups/x.zip" key used by the S3 backup service). Falls back to a generated
+ * name if nothing safe remains.
+ * @param {string} fileName
+ * @returns {string} a traversal-safe relative path
+ */
+function sanitizeFileName(fileName) {
+  return (
+    String(fileName || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .filter((seg) => seg && seg !== '.' && seg !== '..')
+      .join('/') || `upload-${Date.now()}`
+  );
+}
+
+/**
  * UPLOAD FILE
  * Item 247: Image Transformation Pipeline (Resize & Compress)
  * @param {number} householdId
@@ -33,11 +52,12 @@ if (config.STORAGE_DRIVER === 's3') {
  * @param {string} contentType
  */
 async function uploadFile(householdId, fileName, body, contentType) {
-  const key = `household-${householdId}/${fileName}`;
+  const safeName = sanitizeFileName(fileName);
+  const key = `household-${householdId}/${safeName}`;
   let finalBody = body;
 
   // Item 247: Optimize Images
-  if (contentType.startsWith('image/') && !fileName.endsWith('.gif')) {
+  if (contentType.startsWith('image/') && !safeName.endsWith('.gif')) {
     try {
       finalBody = await sharp(body)
         .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
@@ -70,7 +90,13 @@ async function uploadFile(householdId, fileName, body, contentType) {
     }
   } else {
     // Local Storage
-    const fullPath = path.join(__dirname, '..', config.UPLOAD_DIR, key);
+    const uploadRoot = path.resolve(__dirname, '..', config.UPLOAD_DIR);
+    const fullPath = path.resolve(uploadRoot, key);
+    // SECURITY: Defense-in-depth — ensure the resolved path stays inside the
+    // upload directory even if filename sanitization were ever bypassed.
+    if (fullPath !== uploadRoot && !fullPath.startsWith(uploadRoot + path.sep)) {
+      throw new Error('Invalid upload path');
+    }
     const dir = path.dirname(fullPath);
 
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -112,4 +138,4 @@ function getFileLocation(key) {
   }
 }
 
-module.exports = { uploadFile, deleteFile, getFileLocation };
+module.exports = { uploadFile, deleteFile, getFileLocation, sanitizeFileName };

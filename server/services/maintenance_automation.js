@@ -1,7 +1,7 @@
-const { dbAll, dbRun, getHouseholdDb } = require('../db');
-const { getTenantDb } = require('../db/index');
+const { dbAll, dbRun, getTenantDb } = require('../db');
 const logger = require('../utils/logger');
-const { addDays, format, isBefore } = require('date-fns');
+const { addDays, startOfDay, isBefore, isAfter } = require('date-fns');
+const { decrypt, isEncrypted } = require('../services/crypto');
 
 /**
  * Item 291: Automated Maintenance Workflows
@@ -10,8 +10,11 @@ const { addDays, format, isBefore } = require('date-fns');
 async function generateMaintenanceWorkflows(householdId) {
   try {
     const tenantDb = await getTenantDb(householdId);
-    const today = new Date();
-    const threshold = addDays(today, 14); // 14 days lead time
+    // Date-only window [today, today+14]. The old check compared raw
+    // timestamps: mot_due 'YYYY-MM-DD' parses as UTC midnight, which is
+    // always before the 2 AM job time, so items due TODAY were skipped.
+    const today = startOfDay(new Date());
+    const horizon = addDays(today, 14); // 14 days lead time
 
     // 1. Vehicle MOT / Service Chores
     const vehicles = await dbAll(
@@ -23,9 +26,15 @@ async function generateMaintenanceWorkflows(householdId) {
     for (const v of vehicles) {
       if (v.mot_due) {
         const motDate = new Date(v.mot_due);
-        if (isBefore(motDate, threshold) && !isBefore(motDate, today)) {
+        if (!isBefore(motDate, today) && !isAfter(motDate, horizon)) {
+          // registration is encrypted at rest — decrypt before it reaches a
+          // user-visible chore name/description.
+          const registration =
+            v.registration && isEncrypted(v.registration)
+              ? decrypt(v.registration)
+              : v.registration;
           // Check if chore already exists to avoid duplicates
-          const name = `Book MOT for ${v.make} ${v.model} (${v.registration})`;
+          const name = `Book MOT for ${v.make} ${v.model} (${registration})`;
           const existing = await dbAll(
             tenantDb,
             'SELECT id FROM chores WHERE household_id = ? AND name = ? AND deleted_at IS NULL',
@@ -39,7 +48,7 @@ async function generateMaintenanceWorkflows(householdId) {
               [
                 householdId,
                 name,
-                `The MOT for ${v.registration} is due on ${v.mot_due}.`,
+                `The MOT for ${registration} is due on ${v.mot_due}.`,
                 'one_off',
                 5,
                 v.mot_due,
@@ -62,7 +71,7 @@ async function generateMaintenanceWorkflows(householdId) {
     for (const a of assets) {
       if (a.warranty_expiry) {
         const expiryDate = new Date(a.warranty_expiry);
-        if (isBefore(expiryDate, threshold) && !isBefore(expiryDate, today)) {
+        if (!isBefore(expiryDate, today) && !isAfter(expiryDate, horizon)) {
           const name = `Check Warranty for ${a.name}`;
           const existing = await dbAll(
             tenantDb,

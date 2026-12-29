@@ -11,15 +11,23 @@ import {
 } from '@mui/joy';
 import AttachMoney from '@mui/icons-material/AttachMoney';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useIncome } from '../../hooks/useFinanceData';
 
 export default function IncomeWidget({ api, household }) {
-  const { data = [], isLoading: loading } = useIncome(api, household?.id);
+  const { data = [], isLoading: loading, isError, error } = useIncome(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Income" icon={<AttachMoney />} color="success">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Income" icon={<AttachMoney />} color="success">
+        <WidgetErrorState error={error} label="income sources" />
       </WidgetWrapper>
     );
 

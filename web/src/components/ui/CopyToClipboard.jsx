@@ -26,6 +26,7 @@ export default function CopyToClipboard({ value, size = 'sm', variant = 'plain' 
         variant={variant}
         color={copied ? 'success' : 'neutral'}
         onClick={handleCopy}
+        aria-label={copied ? 'Copied' : 'Copy to clipboard'}
         sx={{
           '--IconButton-size': size === 'sm' ? '28px' : '32px',
           opacity: copied ? 1 : 0.5,

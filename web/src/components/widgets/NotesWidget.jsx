@@ -78,12 +78,19 @@ export default function NotesWidget({ user, onUpdateProfile }) {
               size="sm"
               variant="plain"
               onClick={() => setActiveNoteId(null)}
+              aria-label="Back to notes"
               sx={{ color: 'neutral.900' }}
             >
               <ChevronLeft />
             </IconButton>
           ) : (
-            <IconButton size="sm" variant="plain" onClick={handleAdd} sx={{ color: 'neutral.900' }}>
+            <IconButton
+              size="sm"
+              variant="plain"
+              onClick={handleAdd}
+              aria-label="Add note"
+              sx={{ color: 'neutral.900' }}
+            >
               <Add />
             </IconButton>
           )}
@@ -125,6 +132,7 @@ export default function NotesWidget({ user, onUpdateProfile }) {
                       size="sm"
                       color="danger"
                       onClick={() => setNotes(notes.filter((x) => x.id !== n.id))}
+                      aria-label="Delete note"
                     >
                       <Delete fontSize="small" />
                     </IconButton>

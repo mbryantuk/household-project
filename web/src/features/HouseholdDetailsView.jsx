@@ -28,6 +28,8 @@ import GenericObjectView from '../components/objects/GenericObjectView';
 import AppSelect from '../components/ui/AppSelect';
 import CopyToClipboard from '../components/ui/CopyToClipboard';
 import FinanceSchemaEditor from './settings/FinanceSchemaEditor';
+import { currencySymbol } from '../utils/currency';
+import { parseJson } from '../utils/safeJson';
 
 export default function HouseholdDetailsView() {
   const {
@@ -48,8 +50,9 @@ export default function HouseholdDetailsView() {
   // Feature Modules State (Local)
   const [enabledModules, setEnabledModules] = useState(() => {
     try {
-      return household?.enabled_modules
-        ? JSON.parse(household.enabled_modules)
+      // SECURITY: Use camelCase to match API response (Drizzle ORM maps enabled_modules -> enabledModules)
+      return household?.enabledModules
+        ? JSON.parse(household.enabledModules)
         : ['pets', 'vehicles', 'meals'];
     } catch {
       return ['pets', 'vehicles', 'meals'];
@@ -64,7 +67,8 @@ export default function HouseholdDetailsView() {
 
     setEnabledModules(newModules);
     try {
-      await onUpdateHousehold({ enabled_modules: JSON.stringify(newModules) });
+      // SECURITY: Use camelCase to match API expectation
+      await onUpdateHousehold({ enabledModules: JSON.stringify(newModules) });
       showNotification(
         `${module} module ${newModules.includes(module) ? 'enabled' : 'disabled'}.`,
         'success'
@@ -128,19 +132,21 @@ export default function HouseholdDetailsView() {
       const mergedData = {
         name: household?.name || '',
         avatar: household?.avatar || '🏠',
-        currency: household?.currency || '£',
-        date_format: household?.date_format || 'dd/MM/yyyy',
-        address_street: household?.address_street || '',
-        address_city: household?.address_city || '',
-        address_zip: household?.address_zip || '',
+        currency: currencySymbol(household?.currency),
+        // Source fields are camelCase (Drizzle maps snake_case columns -> camelCase props).
+        // Keys stay snake_case to match the form field names below.
+        date_format: household?.dateFormat || 'dd/MM/yyyy',
+        address_street: household?.addressStreet || '',
+        address_city: household?.addressCity || '',
+        address_zip: household?.addressZip || '',
         decimals: household?.decimals ?? 2,
-        auto_backup: household?.auto_backup ?? 1,
-        backup_retention: household?.backup_retention ?? 7,
+        auto_backup: household?.autoBackup ?? 1,
+        backup_retention: household?.backupRetention ?? 7,
         ...houseDetails,
       };
 
       setInitialData(mergedData);
-      setSchemaData(household?.metadata_schema ? JSON.parse(household.metadata_schema) : {});
+      setSchemaData(parseJson(household?.metadataSchema, {}));
     } catch (err) {
       console.error('Failed to fetch household details', err);
       showNotification('Failed to load household details.', 'danger');
@@ -155,18 +161,21 @@ export default function HouseholdDetailsView() {
 
   const handleSave = async (data) => {
     try {
+      // Keys are camelCase to match the Drizzle households schema (the server's
+      // PUT /households/:id whitelist). Values still read the snake_case form
+      // field names from `data`.
       const globalPayload = {
         name: data.name,
         avatar: data.avatar,
         currency: data.currency,
-        date_format: data.date_format,
-        address_street: data.address_street,
-        address_city: data.address_city,
-        address_zip: data.address_zip,
+        dateFormat: data.date_format,
+        addressStreet: data.address_street,
+        addressCity: data.address_city,
+        addressZip: data.address_zip,
         decimals: parseInt(data.decimals),
-        auto_backup: data.auto_backup ? 1 : 0,
-        backup_retention: parseInt(data.backup_retention),
-        metadata_schema: JSON.stringify(schemaData),
+        autoBackup: data.auto_backup ? 1 : 0,
+        backupRetention: parseInt(data.backup_retention),
+        metadataSchema: JSON.stringify(schemaData),
       };
 
       const tenantPayload = {

@@ -43,7 +43,7 @@ export default function AppBottomSheet({
         }}
         {...props}
       >
-        <ModalClose />
+        <ModalClose aria-label="Close" />
         {title && (
           <Typography level="h4" sx={{ mb: 2 }}>
             {title}
@@ -57,7 +57,7 @@ export default function AppBottomSheet({
   return (
     <Modal open={open} onClose={onClose} {...props}>
       <ModalDialog sx={{ maxWidth, width: '100%' }}>
-        <ModalClose />
+        <ModalClose aria-label="Close" />
         {title && (
           <Typography level="h4" sx={{ mb: 2 }}>
             {title}

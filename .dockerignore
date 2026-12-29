@@ -1,23 +1,22 @@
+# Dependencies — installed fresh inside the image (npm install --legacy-peer-deps)
 node_modules
-.git
-.env
-npm-debug.log
-Dockerfile
-.dockerignore
-web/node_modules
-web/dist
-server/node_modules
+**/node_modules
 
-# Tenant data, backups, and local secrets — must never be baked into the image
-# (a local `docker build` previously included .secret.key, tenant SQLite DBs,
-# and 131 backup zips). CI builds were already safe; this closes the local gap.
+# Build output — rebuilt inside the image (shared lib + web frontend)
+dist
+**/dist
+
+# Secrets — never bake .env files into the image (server/.env has real keys)
+.env
+**/.env
+
+# Runtime data (SQLite household DBs, uploads) — provided by the compose volume mount
 server/data
-server/backups
-server/.expo
+
+# VCS / CI / local artifacts
+.git
+.github
+*.log
 test.db
 test-results
-web/test-results
-web/lint_log.txt
-server/test-report.json
-server/api-coverage.json
-api-coverage.json
+coverage

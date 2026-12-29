@@ -33,10 +33,15 @@ import Warning from '@mui/icons-material/Warning';
 import Lock from '@mui/icons-material/Lock';
 
 import { useHousehold } from '../../context/HouseholdContext';
+import { useAuth } from '../../context/AuthContext';
 import PasskeyManager from '../../components/PasskeyManager';
 
 export default function SecuritySettings() {
-  const { user, api, showNotification, confirmAction, onUpdateProfile } = useHousehold();
+  const { user, api, showNotification, confirmAction } = useHousehold();
+  // MFA state is persisted by the /auth/mfa/* endpoints, NOT by PUT /auth/profile
+  // (mfa_enabled is not a profile key), so the toggles update local state directly
+  // instead of sending a key the backend ignores (which 400'd + toasted falsely).
+  const { setUser } = useAuth();
   const [sessions, setSessions] = useState([]);
 
   // MFA State
@@ -117,7 +122,7 @@ export default function SecuritySettings() {
       await api.post('/auth/mfa/verify', { code: mfaCode });
       showNotification('Multi-factor authentication enabled!', 'success');
       setMfaModalOpen(false);
-      onUpdateProfile({ mfa_enabled: true }); // Update local state
+      setUser((prev) => ({ ...prev, mfaEnabled: true }));
     } catch {
       showNotification('Invalid code. Please try again.', 'danger');
     } finally {
@@ -131,7 +136,7 @@ export default function SecuritySettings() {
       showNotification('MFA disabled.', 'neutral');
       setDisableModalOpen(false);
       setPassword('');
-      onUpdateProfile({ mfa_enabled: false });
+      setUser((prev) => ({ ...prev, mfaEnabled: false }));
     } catch {
       showNotification('Invalid password.', 'danger');
     }
@@ -201,14 +206,14 @@ export default function SecuritySettings() {
           </Box>
           <Chip
             variant="soft"
-            color={user?.mfa_enabled ? 'success' : 'neutral'}
-            startDecorator={user?.mfa_enabled ? <CheckCircle /> : <Warning />}
+            color={(user?.mfaEnabled ?? user?.mfa_enabled) ? 'success' : 'neutral'}
+            startDecorator={(user?.mfaEnabled ?? user?.mfa_enabled) ? <CheckCircle /> : <Warning />}
           >
-            {user?.mfa_enabled ? 'ENABLED' : 'DISABLED'}
+            {(user?.mfaEnabled ?? user?.mfa_enabled) ? 'ENABLED' : 'DISABLED'}
           </Chip>
         </Stack>
 
-        {!user?.mfa_enabled ? (
+        {!(user?.mfaEnabled ?? user?.mfa_enabled) ? (
           <Button variant="solid" color="primary" onClick={handleMfaSetup}>
             Set Up MFA
           </Button>
@@ -265,6 +270,7 @@ export default function SecuritySettings() {
                     size="sm"
                     color="danger"
                     variant="plain"
+                    aria-label="Revoke session"
                     onClick={() => handleRevokeSession(s.id)}
                   >
                     <Delete />
@@ -294,7 +300,7 @@ export default function SecuritySettings() {
                 <Box
                   sx={{
                     p: 2,
-                    bgcolor: '#fff',
+                    bgcolor: '#fff', // QR codes must remain white for scannability in both light and dark modes
                     borderRadius: 'md',
                     border: '1px solid',
                     borderColor: 'divider',

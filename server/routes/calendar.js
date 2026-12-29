@@ -9,6 +9,26 @@ const { NotFoundError, AppError } = require('@hearth/shared');
 const response = require('../utils/response');
 
 /**
+ * SECURITY: Whitelist of editable columns for dates table
+ * Prevents SQL injection via body key interpolation
+ */
+const EDITABLE = [
+  'title',
+  'date',
+  'end_date',
+  'type',
+  'parent_type',
+  'parent_id',
+  'member_id',
+  'is_all_day',
+  'remind_days',
+  'description',
+  'emoji',
+  'recurrence',
+  'recurrence_end_date',
+];
+
+/**
  * GET /api/households/:id/calendar
  * Item 215: Returns physical dates + virtual utility/cost projections.
  */
@@ -150,7 +170,26 @@ router.post(
       );
 
       await auditLog(req.hhId, req.user.id, 'CALENDAR_CREATE', 'dates', newId, { title }, req);
-      response.success(res, { id: newId, ...req.body }, null, 201);
+      response.success(
+        res,
+        {
+          id: newId,
+          title,
+          date,
+          end_date,
+          type,
+          parent_type,
+          parent_id,
+          is_all_day: is_all_day || 1,
+          remind_days: remind_days || 0,
+          description,
+          emoji,
+          recurrence: recurrence || 'none',
+          recurrence_end_date,
+        },
+        null,
+        201
+      );
     } catch (err) {
       next(err);
     }
@@ -172,9 +211,13 @@ router.put(
         return response.success(res, { message: 'Dry run successful', updates: req.body });
       }
 
-      const updates = { ...req.body };
-      delete updates.id;
-      delete updates.household_id;
+      // SECURITY: Filter body keys against whitelist to prevent SQL injection
+      const updates = {};
+      for (const key of EDITABLE) {
+        if (req.body[key] !== undefined) {
+          updates[key] = req.body[key];
+        }
+      }
 
       const fields = Object.keys(updates).map((k) => `${k} = ?`);
       if (fields.length === 0) throw new AppError('Nothing to update', 400);

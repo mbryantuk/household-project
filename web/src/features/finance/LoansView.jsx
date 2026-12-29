@@ -299,6 +299,8 @@ export default function LoansView({ financialProfileId }) {
             <Box sx={{ position: 'relative' }}>
               <Avatar
                 size="lg"
+                role="button"
+                tabIndex={0}
                 sx={{
                   '--Avatar-size': '64px',
                   bgcolor: getEmojiColor(formData.emoji, isDark),
@@ -306,6 +308,12 @@ export default function LoansView({ financialProfileId }) {
                   cursor: 'pointer',
                 }}
                 onClick={() => setEmojiPickerOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setEmojiPickerOpen(true);
+                  }
+                }}
               >
                 {formData.emoji}
               </Avatar>
@@ -313,6 +321,7 @@ export default function LoansView({ financialProfileId }) {
                 size="sm"
                 variant="solid"
                 color="primary"
+                aria-label="Edit emoji"
                 sx={{
                   position: 'absolute',
                   bottom: -4,

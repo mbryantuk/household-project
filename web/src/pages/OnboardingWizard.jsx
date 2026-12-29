@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Typography,
@@ -36,10 +36,9 @@ import {
   Edit,
   DoneAll,
 } from '@mui/icons-material';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
 import { useMachine } from '@xstate/react';
 import { onboardingMachine } from './onboarding/onboardingMachine';
-import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import EmojiPicker from '../components/EmojiPicker';
@@ -52,11 +51,18 @@ const stepConfig = [
   { label: 'Finish', icon: <DoneAll />, state: 'complete' },
 ];
 
+// Linear step order, derived from stepConfig — used to resume a partially
+// completed onboarding (Item 47) by replaying NEXT transitions to the saved step.
+const STEP_ORDER = stepConfig.map((s) => s.state);
+
 export default function OnboardingWizard() {
   const { id: householdId } = useParams();
   const navigate = useNavigate();
   const { api } = useAuth();
-  const { onSelectHousehold } = useHousehold();
+  // onSelectHousehold lives in the HouseholdLayout outlet context, not in
+  // HouseholdContext — destructuring it from useHousehold() yielded undefined and
+  // "Go to Dashboard" threw TypeError on the finish screen.
+  const { onSelectHousehold } = useOutletContext() || {};
   const { showNotification } = useUI();
 
   const [state, send] = useMachine(onboardingMachine);
@@ -69,6 +75,29 @@ export default function OnboardingWizard() {
     editItem: null,
   });
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+
+  // Item 47: persist the current step so a refresh mid-onboarding resumes where
+  // the user left off instead of restarting at the welcome screen. The machine's
+  // NEXT transitions are pure (no side effects), so replaying them to the saved
+  // step is a safe way to restore position; the entered data itself is already
+  // persisted server-side as it is added.
+  const restoredRef = useRef(false);
+  const stepStorageKey = `onboarding-step-${householdId}`;
+
+  useEffect(() => {
+    if (restoredRef.current || !householdId) return;
+    restoredRef.current = true;
+    const saved = localStorage.getItem(stepStorageKey);
+    if (saved && STEP_ORDER.includes(saved) && saved !== 'welcome') {
+      const targetIdx = STEP_ORDER.indexOf(saved);
+      for (let i = 0; i < targetIdx; i++) send({ type: 'NEXT' });
+    }
+  }, [householdId, stepStorageKey, send]);
+
+  useEffect(() => {
+    if (!restoredRef.current || !householdId) return;
+    localStorage.setItem(stepStorageKey, state.value);
+  }, [state.value, stepStorageKey, householdId]);
 
   useEffect(() => {
     if (!householdId || !api) return;
@@ -99,7 +128,7 @@ export default function OnboardingWizard() {
   const activeStep = stepConfig.findIndex((s) => state.matches(s.state));
 
   const handleComplete = async () => {
-    if (data.household) await onSelectHousehold(data.household);
+    if (data.household) await onSelectHousehold?.(data.household);
     navigate(`/household/${householdId}/dashboard`);
   };
 
@@ -111,8 +140,7 @@ export default function OnboardingWizard() {
   const saveItem = async (e) => {
     e.preventDefault();
     const formData = Object.fromEntries(new FormData(e.currentTarget));
-    const domain =
-      activeStep === 1 ? 'members' : activeStep === 2 ? 'vehicles' : 'assets';
+    const domain = activeStep === 1 ? 'members' : activeStep === 2 ? 'vehicles' : 'assets';
 
     try {
       if (data.editItem?.id) {
@@ -216,6 +244,7 @@ export default function OnboardingWizard() {
                     </Box>
                     <IconButton
                       size="sm"
+                      aria-label="Edit member"
                       onClick={() => setData((prev) => ({ ...prev, editItem: m }))}
                     >
                       <Edit />
@@ -253,7 +282,44 @@ export default function OnboardingWizard() {
                     </Box>
                     <IconButton
                       size="sm"
+                      aria-label="Edit vehicle"
                       onClick={() => setData((prev) => ({ ...prev, editItem: v }))}
+                    >
+                      <Edit />
+                    </IconButton>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
+        )}
+
+        {state.matches('financeImport') && (
+          <Box>
+            <Stack direction="row" justifyContent="space-between" mb={3}>
+              <Typography level="h3">Assets & Inventory</Typography>
+              <Button
+                startDecorator={<Add />}
+                onClick={() => setData((prev) => ({ ...prev, editItem: { emoji: '📦' } }))}
+              >
+                Add Asset
+              </Button>
+            </Stack>
+            <Grid container spacing={2}>
+              {data.assets.map((a) => (
+                <Grid key={a.id} xs={12} sm={6}>
+                  <Card
+                    variant="soft"
+                    sx={{ flexDirection: 'row', alignItems: 'center', gap: 2, p: 1.5 }}
+                  >
+                    <Avatar size="lg">{a.emoji}</Avatar>
+                    <Box sx={{ flexGrow: 1 }}>
+                      <Typography level="title-md">{a.name}</Typography>
+                    </Box>
+                    <IconButton
+                      size="sm"
+                      aria-label="Edit asset"
+                      onClick={() => setData((prev) => ({ ...prev, editItem: a }))}
                     >
                       <Edit />
                     </IconButton>
@@ -302,13 +368,18 @@ export default function OnboardingWizard() {
             >
               Back
             </Button>
-            <Button
-              variant="solid"
-              onClick={() => send({ type: 'NEXT' })}
-              endDecorator={<ArrowForward />}
-            >
-              Next
-            </Button>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Button variant="plain" color="neutral" onClick={() => send({ type: 'SKIP' })}>
+                Skip for now
+              </Button>
+              <Button
+                variant="solid"
+                onClick={() => send({ type: 'NEXT' })}
+                endDecorator={<ArrowForward />}
+              >
+                Next
+              </Button>
+            </Stack>
           </Box>
         )}
       </Sheet>
@@ -325,6 +396,7 @@ export default function OnboardingWizard() {
                 <Box sx={{ display: 'flex', gap: 2 }}>
                   <IconButton
                     variant="outlined"
+                    aria-label="Choose emoji"
                     onClick={() => setEmojiPickerOpen(true)}
                     sx={{ width: 48, height: 48, fontSize: '1.5rem' }}
                   >
@@ -335,9 +407,7 @@ export default function OnboardingWizard() {
                     <FormLabel>Name / Make</FormLabel>
                     <Input
                       name={activeStep === 2 ? 'make' : 'name'}
-                      defaultValue={
-                        activeStep === 2 ? data.editItem?.make : data.editItem?.name
-                      }
+                      defaultValue={activeStep === 2 ? data.editItem?.make : data.editItem?.name}
                       autoFocus
                     />
                   </FormControl>

@@ -17,7 +17,8 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const isBypass = (req) => {
-  return req.headers['x-bypass-maintenance'] === 'true' || process.env.NODE_ENV === 'test_bypass';
+  // SECURITY: Only bypass in test environments, never via client-controlled headers
+  return process.env.NODE_ENV === 'test_bypass';
 };
 
 // Generates a granular key based on user ID and IP address
@@ -37,7 +38,7 @@ const createStore = (prefix) => {
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'test' ? 100 : 1000,
+  max: process.env.NODE_ENV === 'test' ? 500 : 1000, // Increased for comprehensive API coverage tests
   standardHeaders: true,
   legacyHeaders: false,
   validate: process.env.NODE_ENV !== 'test',
@@ -52,7 +53,7 @@ const apiLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'test' ? 5 : 20,
+  max: process.env.NODE_ENV === 'test' ? 20 : 20, // Increased for tests that make multiple auth requests
   standardHeaders: true,
   legacyHeaders: false,
   validate: process.env.NODE_ENV !== 'test',
@@ -61,7 +62,14 @@ const authLimiter = rateLimit({
     error: 'Too many login attempts',
     message: 'Too many attempts from this IP, please try again after 15 minutes',
   },
-  skip: isBypass,
+  // Only rate-limit state-changing auth operations (login/register/reset/MFA),
+  // which are the brute-force vectors. Read-only GETs — notably GET /profile
+  // (checkAuth), which the frontend calls on every full page load — must NOT
+  // carry the login-attempt limit: the frontend treats any error on checkAuth as
+  // "unauthenticated" and redirects to /login, so a 429 here would log active
+  // users out (especially households sharing one IP via NAT, since the limiter
+  // keys by IP because it runs before authenticateToken sets req.user).
+  skip: (req) => isBypass(req) || req.method === 'GET',
   store: createStore('auth'),
 });
 

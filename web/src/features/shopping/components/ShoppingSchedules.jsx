@@ -69,6 +69,12 @@ export default function ShoppingSchedules({ api, householdId, showNotification, 
   });
 
   const fetchSchedules = useCallback(async () => {
+    if (!householdId) {
+      // No household in context yet — skip the fetch instead of hitting
+      // /households/undefined/... which the server rejects with a 400.
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.get(`/households/${householdId}/shopping-list/schedules`);
@@ -278,13 +284,19 @@ export default function ShoppingSchedules({ api, householdId, showNotification, 
                   </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 0.5 }}>
-                  <IconButton size="sm" variant="plain" onClick={() => handleEdit(s)}>
+                  <IconButton
+                    size="sm"
+                    variant="plain"
+                    onClick={() => handleEdit(s)}
+                    aria-label={`Edit ${s.name}`}
+                  >
                     <Edit />
                   </IconButton>
                   <IconButton
                     size="sm"
                     variant="plain"
                     color="danger"
+                    aria-label={`Delete ${s.name}`}
                     onClick={() => handleDelete(s.id)}
                   >
                     <Delete />
@@ -390,7 +402,12 @@ export default function ShoppingSchedules({ api, householdId, showNotification, 
                     onChange={(e) => setNewItem({ ...newItem, estimated_cost: e.target.value })}
                     sx={{ width: 70 }}
                   />
-                  <IconButton size="sm" variant="solid" onClick={addItemToSchedule}>
+                  <IconButton
+                    size="sm"
+                    variant="solid"
+                    onClick={addItemToSchedule}
+                    aria-label="Add item"
+                  >
                     <Add />
                   </IconButton>
                 </Box>
@@ -425,6 +442,7 @@ export default function ShoppingSchedules({ api, householdId, showNotification, 
                         <IconButton
                           size="sm"
                           color="danger"
+                          aria-label="Remove item"
                           onClick={() => removeItemFromSchedule(idx)}
                         >
                           <Delete />

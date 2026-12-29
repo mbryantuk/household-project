@@ -6,10 +6,6 @@ const { db } = require('../../db/index');
 const { users } = require('../../db/schema');
 const { eq } = require('drizzle-orm');
 
-// Use the same isolated tenant-DB dir the app uses (set by globalSetup/setup.js) so
-// these tests never write "Fake SQLite Content" into the dev/production server/data.
-const DATA_DIR = process.env.TENANT_DATA_DIR || path.join(__dirname, '../../data');
-
 describe('🛡️ Tenant Export Verification', () => {
   let adminToken;
   let householdId;
@@ -36,10 +32,8 @@ describe('🛡️ Tenant Export Verification', () => {
 
     adminToken = loginRes.body.data.token;
     householdId = loginRes.body.data.household.id;
-
-    // Guaranteed "touch" of the tenant DB file
-    const dbPath = path.join(DATA_DIR, `household_${householdId}.db`);
-    fs.writeFileSync(dbPath, 'Fake SQLite Content');
+    // Note: no need to pre-create the tenant DB file — createBackup now ensures
+    // it exists (and flushes the WAL), so the export exercises a real DB.
   });
 
   test('GET /api/admin/households/:id/export should return a backup filename (System Admin)', async () => {

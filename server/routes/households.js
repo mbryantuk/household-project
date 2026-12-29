@@ -60,7 +60,7 @@ router.get('/public/guest-details', async (req, res, next) => {
     if (!hh) throw new AppError('Invalid or expired guest token', 403);
 
     // Fetch essential details from tenant DB
-    const { getTenantDb } = require('../db/index');
+    const { getTenantDb } = require('../db');
     const tenantDb = await getTenantDb(hh.id);
     const { dbGet } = require('../db');
     const { decryptData } = require('../middleware/encryption');
@@ -190,7 +190,9 @@ router.get('/:id', authenticateToken, requireHouseholdRole('viewer'), async (req
       .where(eq(households.id, parseInt(req.params.id)))
       .limit(1);
     if (!hh) throw new NotFoundError('Household not found');
-    response.success(res, hh);
+    // Exclude sensitive fields from response
+    const { guestToken, guestTokenExpires, ...safeHh } = hh;
+    response.success(res, safeHh);
   } catch (err) {
     next(err);
   }
@@ -201,15 +203,62 @@ router.get('/:id', authenticateToken, requireHouseholdRole('viewer'), async (req
  */
 router.put('/:id', authenticateToken, requireHouseholdRole('admin'), async (req, res, next) => {
   try {
-    const { name, currency } = req.body;
     const clientVersion = req.headers['x-version'] ? parseInt(req.headers['x-version']) : null;
+    const hhId = parseInt(req.params.id);
+
+    // Whitelist of household-level (Postgres `households`) fields the client
+    // may update. Keys are camelCase to match the Drizzle schema. House-level
+    // (SQLite house_details) fields go through PUT /:id/details instead.
+    const TEXT_FIELDS = [
+      'name',
+      'currency',
+      'avatar',
+      'dateFormat',
+      'addressStreet',
+      'addressCity',
+      'addressZip',
+      'enabledModules',
+      'metadataSchema',
+      'nightlyVersionFilter',
+    ];
+    const INT_FIELDS = ['decimals', 'backupRetention', 'debugMode'];
+
     const updates = {};
-    if (name !== undefined) updates.name = name;
-    if (currency !== undefined) updates.currency = currency;
+    TEXT_FIELDS.forEach((f) => {
+      if (req.body[f] !== undefined) updates[f] = req.body[f];
+    });
+    INT_FIELDS.forEach((f) => {
+      const raw = req.body[f];
+      if (raw === undefined || raw === null || raw === '') return;
+      const n = parseInt(raw, 10);
+      if (!Number.isNaN(n)) updates[f] = n;
+    });
+    // autoBackup is a Postgres boolean; accept boolean, 1/0, or '1'/'0'/'true'/'false'.
+    if (req.body.autoBackup !== undefined) {
+      const v = req.body.autoBackup;
+      updates.autoBackup = v === true || v === 1 || v === '1' || v === 'true';
+    }
+
+    // metadataSchema is stored as TEXT and JSON.parsed by the frontend in its
+    // render path (RecurringChargesWidget.jsx), unguarded. A malformed value
+    // stored here crashes that component, so require a valid JSON string.
+    // null/empty clear it (the frontend treats those as "no custom schema").
+    if (
+      updates.metadataSchema !== undefined &&
+      updates.metadataSchema !== null &&
+      updates.metadataSchema !== ''
+    ) {
+      if (typeof updates.metadataSchema !== 'string') {
+        throw new AppError('metadataSchema must be a JSON string', 400);
+      }
+      try {
+        JSON.parse(updates.metadataSchema);
+      } catch {
+        throw new AppError('metadataSchema must be valid JSON', 400);
+      }
+    }
 
     if (Object.keys(updates).length === 0) throw new AppError('Nothing to update', 400);
-
-    const hhId = parseInt(req.params.id);
 
     // Item 181: Optimistic Locking
     if (clientVersion !== null) {
@@ -273,6 +322,108 @@ router.post(
     }
   }
 );
+
+/**
+ * GET /api/households/:id/backups/:filename (Download)
+ * Serves a previously created backup zip. Scoped to the household (the filename
+ * must start with `household-<id>-`) and protected against path traversal.
+ * Admin-only, matching the list/create backup routes. The frontend's
+ * "Export ZIP" (HouseholdSelector) relies on this after POST /:id/backups.
+ */
+router.get(
+  '/:id/backups/:filename',
+  authenticateToken,
+  requireHouseholdRole('admin'),
+  async (req, res, next) => {
+    try {
+      const { BACKUP_DIR } = require('../services/backup');
+      const { filename } = req.params;
+      const hhId = req.params.id;
+
+      // Reject path traversal / anything that isn't plainly a backup filename.
+      if (
+        !filename ||
+        filename.includes('..') ||
+        filename.includes('/') ||
+        filename.includes('\\') ||
+        !filename.endsWith('.zip')
+      ) {
+        throw new NotFoundError('Backup not found');
+      }
+      // Ensure the backup belongs to THIS household. The trailing dash avoids
+      // the household-5 vs household-50 prefix collision.
+      if (!filename.startsWith(`household-${hhId}-`)) {
+        throw new NotFoundError('Backup not found');
+      }
+
+      const filePath = path.join(BACKUP_DIR, filename);
+      if (!fs.existsSync(filePath)) {
+        throw new NotFoundError('Backup not found');
+      }
+
+      res.download(filePath, filename, (err) => {
+        if (err) req.ctx.logger.error('Backup download failed', err);
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * DELETE /api/households/:id/leave
+ * Deactivates the current user's membership in the household (the frontend's
+ * "Leave Household" button calls this). The last active admin cannot leave —
+ * the household would become unmanageable, since POST/PUT/DELETE /:id all
+ * require an admin — so they must delete it or transfer ownership first.
+ */
+router.delete('/:id/leave', authenticateToken, async (req, res, next) => {
+  try {
+    const hhId = parseInt(req.params.id);
+    const userId = req.user.id;
+
+    const [link] = await req.ctx.db
+      .select()
+      .from(userHouseholds)
+      .where(
+        and(
+          eq(userHouseholds.userId, userId),
+          eq(userHouseholds.householdId, hhId),
+          eq(userHouseholds.isActive, true)
+        )
+      )
+      .limit(1);
+
+    if (!link) throw new NotFoundError('You are not an active member of this household');
+
+    if (link.role === 'admin') {
+      const activeAdmins = await req.ctx.db
+        .select({ userId: userHouseholds.userId })
+        .from(userHouseholds)
+        .where(
+          and(
+            eq(userHouseholds.householdId, hhId),
+            eq(userHouseholds.role, 'admin'),
+            eq(userHouseholds.isActive, true)
+          )
+        );
+      if (activeAdmins.length <= 1) {
+        throw new ConflictError(
+          'You are the only admin. Delete the household or transfer ownership before leaving.'
+        );
+      }
+    }
+
+    await req.ctx.db
+      .update(userHouseholds)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(and(eq(userHouseholds.userId, userId), eq(userHouseholds.householdId, hhId)));
+
+    response.success(res, { message: 'You have left the household' });
+  } catch (err) {
+    next(err);
+  }
+});
 
 /**
  * DELETE /api/households/:id

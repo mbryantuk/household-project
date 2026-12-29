@@ -26,6 +26,8 @@ import {
   ContentCopy,
   Remove,
   Lightbulb,
+  ShoppingBag,
+  Share,
 } from '@mui/icons-material';
 import { format, startOfWeek, addWeeks, subWeeks } from 'date-fns';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
@@ -76,7 +78,12 @@ export default function ShoppingListView() {
   }, [householdId]);
 
   const weekStr = formatDate(currentWeekStart);
-  const { data: items = [], refetch } = useShoppingList(api, householdId, weekStr);
+  const {
+    data: items = [],
+    refetch,
+    isError: listError,
+    error: listErr,
+  } = useShoppingList(api, householdId, weekStr);
 
   const { data: suggestions = [] } = useQuery({
     queryKey: ['households', householdId, 'shopping-suggestions'],
@@ -146,6 +153,32 @@ export default function ShoppingListView() {
     });
   };
 
+  // Item 34: share the list by copying it as plain text (paste into any
+  // messaging app). Household members already see the same list live.
+  const handleShareList = async () => {
+    if (!items.length) {
+      showNotification('Nothing to share — the list is empty', 'warning');
+      return;
+    }
+    const lines = items.map(
+      (item) =>
+        `${item.is_checked ? '✅' : '•'} ${item.name}${item.quantity ? ` ×${item.quantity}` : ''}`
+    );
+    const text = [
+      `🛒 Shopping list — w/c ${format(currentWeekStart, 'do MMM yyyy')}`,
+      '',
+      ...lines,
+      '',
+      `${items.filter((i) => !i.is_checked).length} of ${items.length} items remaining`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      showNotification('List copied to clipboard — paste it anywhere to share', 'success');
+    } catch {
+      showNotification('Could not copy to clipboard', 'danger');
+    }
+  };
+
   const handleToggle = (item) => {
     haptics.selection();
     mutations.toggleItem.mutate(item);
@@ -204,18 +237,24 @@ export default function ShoppingListView() {
       data: { is_checked: checked ? 1 : 0 },
     }));
     // Item 108: Use bulk endpoint
-    api.post(`/households/${householdId}/shopping-list/bulk`, { actions }).then(() => {
-      queryClient.invalidateQueries({
-        queryKey: ['households', householdId, 'shopping-list', weekStr],
+    api
+      .post(`/households/${householdId}/shopping-list/bulk`, { actions })
+      .then(() => {
+        queryClient.invalidateQueries({
+          queryKey: ['households', householdId, 'shopping-list', weekStr],
+        });
+      })
+      .catch(() => {
+        showNotification('Failed to update items', 'danger');
       });
-    });
   };
 
   const stats = useMemo(() => {
     const total = items.reduce((sum, i) => sum + (i.estimated_cost || 0), 0);
     const checkedCount = items.filter((i) => i.is_checked).length;
     const progress = Math.min(100, (total / (budgetLimit || 1)) * 100);
-    return { total, checkedCount, progress };
+    const completionPercent = items.length > 0 ? (checkedCount / items.length) * 100 : 0;
+    return { total, checkedCount, progress, completionPercent };
   }, [items, budgetLimit]);
 
   const handleBarcodeScan = (code) => {
@@ -245,6 +284,15 @@ export default function ShoppingListView() {
               <Button
                 variant="soft"
                 color="neutral"
+                startDecorator={<Share />}
+                onClick={handleShareList}
+                sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+              >
+                Share
+              </Button>
+              <Button
+                variant="soft"
+                color="neutral"
                 startDecorator={<ContentCopy />}
                 onClick={handleCopyPrev}
                 sx={{ display: { xs: 'none', md: 'inline-flex' } }}
@@ -264,12 +312,14 @@ export default function ShoppingListView() {
               >
                 <IconButton
                   size="sm"
+                  aria-label="Previous week"
                   onClick={() => setCurrentWeekStart(subWeeks(currentWeekStart, 1))}
                 >
                   <ArrowBack />
                 </IconButton>
                 <IconButton
                   size="sm"
+                  aria-label="Next week"
                   onClick={() => setCurrentWeekStart(addWeeks(currentWeekStart, 1))}
                 >
                   <ArrowForward />
@@ -354,6 +404,7 @@ export default function ShoppingListView() {
                     <IconButton
                       size="sm"
                       variant="outlined"
+                      aria-label="Decrease quantity"
                       onClick={() =>
                         setNewItemQty((q) => Math.max(1, (parseInt(q) || 1) - 1).toString())
                       }
@@ -370,6 +421,7 @@ export default function ShoppingListView() {
                     <IconButton
                       size="sm"
                       variant="outlined"
+                      aria-label="Increase quantity"
                       onClick={() => setNewItemQty((q) => ((parseInt(q) || 1) + 1).toString())}
                     >
                       <Add />
@@ -396,12 +448,13 @@ export default function ShoppingListView() {
                     onChange={(e) => setNewItemCost(e.target.value)}
                     slotProps={{ input: { inputMode: 'decimal' } }}
                   />
-                  <Button type="submit" loading={mutations.addItem.isPending}>
+                  <Button type="submit" loading={mutations.addItem.isPending} aria-label="Add item">
                     <Add />
                   </Button>
                   <IconButton
                     variant="soft"
                     color="primary"
+                    aria-label="Scan barcode"
                     onClick={() => setBarcodeScannerOpen(true)}
                     sx={{ display: { xs: 'flex', md: 'none' } }}
                   >
@@ -467,8 +520,16 @@ export default function ShoppingListView() {
                         }
                       />
                       <Box
+                        role="button"
+                        tabIndex={0}
                         sx={{ flexGrow: 1, cursor: 'pointer' }}
                         onClick={() => handleToggle(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleToggle(item);
+                          }
+                        }}
                       >
                         <Typography
                           level="title-sm"
@@ -510,6 +571,7 @@ export default function ShoppingListView() {
                         size="md" // Item 178: Larger icon button for mobile
                         color="danger"
                         variant="plain"
+                        aria-label={`Delete ${item.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDelete(item.id);
@@ -526,9 +588,51 @@ export default function ShoppingListView() {
                 </SwipeableListItem>
               ))}
               {items.length === 0 && (
-                <Typography level="body-md" textAlign="center" color="neutral" sx={{ py: 6 }}>
-                  No items for this week.
-                </Typography>
+                <Box sx={{ py: 6, textAlign: 'center' }}>
+                  {listError ? (
+                    <Typography color="danger">
+                      Could not load shopping list: {listErr?.message || 'unknown error'}
+                    </Typography>
+                  ) : (
+                    <Stack spacing={2} sx={{ alignItems: 'center' }}>
+                      <Box
+                        sx={{
+                          width: 80,
+                          height: 80,
+                          borderRadius: '50%',
+                          bgcolor: 'background.level1',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <ShoppingBag sx={{ fontSize: 40, color: 'neutral.400' }} />
+                      </Box>
+                      <Typography level="title-lg" sx={{ fontWeight: 600 }}>
+                        Your Shopping List is Empty
+                      </Typography>
+                      <Typography level="body-md" color="neutral" sx={{ maxWidth: 400 }}>
+                        Add items to get started, or use the receipt scanner to import items from
+                        your last shop.
+                      </Typography>
+                      <Button
+                        variant="soft"
+                        color="primary"
+                        startDecorator={<Add />}
+                        onClick={() =>
+                          document.querySelector('input[placeholder*="Add item"]')?.focus()
+                        }
+                        sx={{ mt: 1 }}
+                      >
+                        Add Your First Item
+                      </Button>
+                      <Typography level="body-xs" color="neutral" sx={{ mt: 2 }}>
+                        💡 Tip: Use the receipt scanner to quickly add items from your shopping
+                        receipts.
+                      </Typography>
+                    </Stack>
+                  )}
+                </Box>
               )}
             </Stack>
 
@@ -549,6 +653,22 @@ export default function ShoppingListView() {
           {/* Sidebar Stats & Schedules */}
           <Grid xs={12} md={4}>
             <Stack spacing={3}>
+              {items.length > 0 && (
+                <Card variant="soft" sx={{ p: 2 }}>
+                  <Typography level="title-md" startDecorator={<ShoppingBag />}>
+                    Shopping Progress
+                  </Typography>
+                  <LinearProgress
+                    determinate
+                    value={stats.completionPercent}
+                    color={stats.completionPercent === 100 ? 'success' : 'primary'}
+                    sx={{ my: 1 }}
+                  />
+                  <Typography level="body-xs">
+                    {stats.checkedCount} of {items.length} items checked
+                  </Typography>
+                </Card>
+              )}
               <Card variant="soft" color="primary" sx={{ p: 2 }}>
                 <Typography level="title-md" startDecorator={<Calculate />}>
                   Weekly Total

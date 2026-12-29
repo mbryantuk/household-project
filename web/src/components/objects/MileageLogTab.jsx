@@ -15,6 +15,7 @@ import {
 } from '@mui/joy';
 import { Add, Speed, Delete, History } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useUI } from '../../context/UIContext';
 import {
   LineChart,
   Line,
@@ -31,6 +32,7 @@ import {
  */
 export default function MileageLogTab({ api, householdId, vehicleId }) {
   const queryClient = useQueryClient();
+  const { showNotification } = useUI();
   const [newMileage, setNewMileage] = useState('');
   const [newDate, setNewDate] = useState(new Date().toISOString().split('T')[0]);
 
@@ -54,6 +56,12 @@ export default function MileageLogTab({ api, householdId, vehicleId }) {
       });
       queryClient.invalidateQueries({ queryKey: ['households', householdId, 'vehicles'] });
       setNewMileage('');
+    },
+    onError: (err) => {
+      showNotification(
+        'Failed to log mileage: ' + (err.response?.data?.error || err.message),
+        'danger'
+      );
     },
   });
 

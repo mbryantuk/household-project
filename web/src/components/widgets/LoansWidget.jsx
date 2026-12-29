@@ -10,15 +10,23 @@ import {
 } from '@mui/joy';
 import RequestQuote from '@mui/icons-material/RequestQuote';
 import WidgetWrapper from './WidgetWrapper';
+import WidgetErrorState from './WidgetErrorState';
 import { useLoans } from '../../hooks/useFinanceData';
 
 export default function LoansWidget({ api, household }) {
-  const { data: loans = [], isLoading: loading } = useLoans(api, household?.id);
+  const { data: loans = [], isLoading: loading, isError, error } = useLoans(api, household?.id);
 
   if (loading)
     return (
       <WidgetWrapper title="Loans" icon={<RequestQuote />} color="danger">
         <CircularProgress size="sm" />
+      </WidgetWrapper>
+    );
+
+  if (isError)
+    return (
+      <WidgetWrapper title="Loans" icon={<RequestQuote />} color="danger">
+        <WidgetErrorState error={error} label="loans" />
       </WidgetWrapper>
     );
 
