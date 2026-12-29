@@ -8,6 +8,7 @@ const { NotFoundError, AppError } = require('@hearth/shared');
 const { cacheMiddleware, invalidateHouseholdCache } = require('../services/cache');
 const response = require('../utils/response');
 const path = require('path');
+const fs = require('fs');
 const logger = require('../utils/logger');
 
 const recurringCostsRoutes = require('./recurring_costs');
