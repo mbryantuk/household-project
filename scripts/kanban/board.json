@@ -1015,7 +1015,7 @@
     "id": "REQ-006",
     "title": "Verify passkeys (WebAuthn) work end-to-end; fix PasskeyManager field-name bug; add backend test coverage",
     "description": "Confirm the WebAuthn passkey feature works: registration/login options, list, delete, tenancy isolation, challenge lifecycle. Found bug: PasskeyManager.jsx reads snake_case (device_type/created_at/last_used_at) but GET /api/passkeys returns camelCase (deviceType/createdAt/lastUsedAt) -> list shows Unknown/Invalid Date/Never. Add server/tests/security/passkeys.spec.js (none exist). Codify 'every request gets a kanban card, worked to done' as the standard in CLAUDE.md + kanban README.",
-    "status": "in-progress",
+    "status": "qa",
     "labels": ["passkeys", "webauthn", "auth", "security", "tests", "docs"],
     "source": "",
     "notes": "",
