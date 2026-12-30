@@ -1,6 +1,6 @@
 # Kanban board
 
-A zero-dependency, CommonJS kanban board for tracking Hearthstone work. The board is a single JSON file, `scripts/kanban/board.json`, managed by four small scripts in this directory. No packages, no server — just `node`.
+A zero-dependency, CommonJS kanban board for tracking Hearthstone work. The board is a single JSON file, `scripts/kanban/board.json`, managed by a handful of small scripts in this directory. No packages, no build step — just `node`. Optionally, `serve.js` serves a browser UI for viewing and moving cards.
 
 > **Caveat:** many of the seeded `US-###` stories describe features that are **already built**. The board is the full delivery backlog; treat already-shipped items as reference until triaged, not as open work.
 
@@ -14,6 +14,7 @@ Run all commands from the repo root.
 | List    | `node scripts/kanban/list.js`                                          | Prints the board grouped by status with counts and a `total:` line.                                                     |
 | Add     | `node scripts/kanban/add.js "<title>" [--desc "..."] [--labels "a,b"]` | Adds a new `REQ-###` card in `backlog`. Prints the new id.                                                              |
 | Move    | `node scripts/kanban/move.js <id> <status>`                            | Moves a card to a new status. Errors on an unknown id or invalid status.                                                |
+| Web UI  | `node scripts/kanban/serve.js`                                         | Serves the board at http://localhost:4002 (override with `PORT`/`HOST`); view and move cards in the browser.            |
 
 ## Statuses (delivery lifecycle)
 
@@ -36,7 +37,7 @@ Ids are zero-padded to three digits and assigned as max-existing + 1 per prefix.
 node --test scripts/kanban/tests/*.test.js
 ```
 
-Use the glob form — bare directories are not expanded by Node. 16 tests across 5 files must pass.
+Use the glob form — bare directories are not expanded by Node. 25 tests across 6 files must pass.
 
 ## Workflow
 
