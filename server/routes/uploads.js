@@ -5,8 +5,12 @@ const fs = require('fs');
 const { uploadFile, getFileLocation } = require('../services/storage');
 const { authenticateToken, requireHouseholdRole } = require('../middleware/auth');
 
-// Cap upload size to prevent disk-exhaustion DoS via /tmp
-const upload = multer({ dest: '/tmp/', limits: { fileSize: 10 * 1024 * 1024 } });
+// Cap upload size to prevent disk-exhaustion DoS via the temp dir. The temp dir
+// is configurable (UPLOAD_TMP_DIR) so tests can point multer at a dedicated dir
+// and assert cleanup deterministically; defaults to /tmp/ in production. Mirrors
+// the TENANT_DATA_DIR override in db.js.
+const UPLOAD_TMP_DIR = process.env.UPLOAD_TMP_DIR || '/tmp/';
+const upload = multer({ dest: UPLOAD_TMP_DIR, limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.post(
   '/',
