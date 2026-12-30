@@ -955,5 +955,16 @@
     "notes": "",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-001",
+    "title": "Finance PUT with no editable fields returns 500 instead of 400",
+    "description": "handleUpdateItem in routes/finance.js lacked the fields.length===0 guard its siblings (transactions PUT, savings-pots PUT) have. A PUT whose body carries only invalid or server-managed keys produced 'UPDATE ... SET , updated_at = ...' — a SQL syntax error surfacing as 500. Fixed with a 400 guard + regression test (finance_update_empty_fields.spec.js).",
+    "status": "qa",
+    "labels": ["bug", "server", "finance"],
+    "source": "",
+    "notes": "Fixed in server/routes/finance.js handleUpdateItem: guard empty fields -> 400 (was SQL syntax error -> 500). Regression test server/tests/finance_update_empty_fields.spec.js (RED 500 -> GREEN 400). Full suite: only unrelated flaky uploads_temp_cleanup fails (passes in isolation). Awaiting deploy approval for done.",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
