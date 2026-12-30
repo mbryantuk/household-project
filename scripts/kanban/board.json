@@ -1026,7 +1026,7 @@
     "id": "REQ-007",
     "title": "Passkey management: add user-assigned names (label on register, rename endpoint, show in list) + fix AppLockContext deprecated startAuthentication call shape",
     "description": "Best-practice passkey management. (1) Add nullable 'name' column to passkeys; registration accepts optional name; GET /passkeys returns it; new PATCH /passkeys/:id to rename (tenancy-isolated). (2) PasskeyManager: name input on add, show name, rename action. (3) AppLockContext: use startAuthentication({optionsJSON}) instead of deprecated spread shape. TDD; lint+build.",
-    "status": "qa",
+    "status": "done",
     "labels": ["passkeys", "webauthn", "auth", "security", "ux", "server", "web"],
     "source": "",
     "notes": "",
