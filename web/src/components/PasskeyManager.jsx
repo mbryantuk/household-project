@@ -114,13 +114,13 @@ export default function PasskeyManager({ api, showNotification }) {
             </ListItemDecorator>
             <ListItemContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography level="title-sm">Passkey ({pk.device_type || 'Unknown'})</Typography>
+                <Typography level="title-sm">Passkey ({pk.deviceType || 'Unknown'})</Typography>
                 <Chip size="sm" variant="soft" color="neutral">
-                  {new Date(pk.created_at).toLocaleDateString()}
+                  {new Date(pk.createdAt).toLocaleDateString()}
                 </Chip>
               </Box>
               <Typography level="body-xs" color="neutral">
-                Last used: {pk.last_used_at ? new Date(pk.last_used_at).toLocaleString() : 'Never'}
+                Last used: {pk.lastUsedAt ? new Date(pk.lastUsedAt).toLocaleString() : 'Never'}
               </Typography>
             </ListItemContent>
             <IconButton
