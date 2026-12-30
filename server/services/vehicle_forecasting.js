@@ -24,7 +24,7 @@ async function getVehicleMaintenanceForecast(householdId) {
       const [services, logs] = await Promise.all([
         dbAll(
           db,
-          'SELECT * FROM vehicle_services WHERE vehicle_id = ? ORDER BY date DESC LIMIT 1',
+          'SELECT * FROM vehicle_services WHERE vehicle_id = ? AND deleted_at IS NULL ORDER BY date DESC LIMIT 1',
           [v.id]
         ),
         dbAll(
