@@ -966,5 +966,16 @@
     "notes": "Fixed in server/routes/finance.js handleUpdateItem: guard empty fields -> 400 (was SQL syntax error -> 500). Regression test server/tests/finance_update_empty_fields.spec.js (RED 500 -> GREEN 400). Full suite: only unrelated flaky uploads_temp_cleanup fails (passes in isolation). Awaiting deploy approval for done.",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-002",
+    "title": "Flaky uploads_temp_cleanup test: broad /tmp scan caught container-runtime artifacts",
+    "description": "uploads_temp_cleanup.spec.js scanned all of /tmp for leaked multer temp files, but the Postgres Testcontainer drops runtime artifacts there (runc-process*) during full-suite runs, which the broad scan mistook for a leak — the test failed intermittently in the full suite while passing in isolation. Production cleanup (finally-block unlink) was always correct; the measurement was too broad.",
+    "status": "qa",
+    "labels": ["bug", "server", "tests", "uploads"],
+    "source": "",
+    "notes": "Fixed by making multer temp dir configurable via UPLOAD_TMP_DIR (default /tmp/, mirrors TENANT_DATA_DIR override in db.js) and pointing the test at a dedicated dir. Test now also asserts the temp file lands in the dedicated dir while uploadFile runs. RED (2 failed, Expected:true Received:false) -> GREEN (2/2). Full suite: 68/68 suites, 288/288 tests, 0 failures. Committed on fix/uploads-tmp-dir-config (31ce73b5). Awaiting deploy approval for done.",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
