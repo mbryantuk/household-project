@@ -34,6 +34,7 @@ class NotificationRouter {
       type = 'info',
       channels = ['in_app'],
       metadata = {},
+      broadcast = true,
     } = options;
 
     if (!householdId) {
@@ -45,8 +46,10 @@ class NotificationRouter {
       `[NOTIFY] Routing notification: "${title}" to HH:${householdId} via [${channels.join(', ')}]`
     );
 
-    // Item 163: Emit for SSE
-    if (global.activityEmitter) {
+    // Item 163: Emit for SSE. Callers can opt out with broadcast:false for
+    // sensitive payloads (e.g. password-reset tokens) that must never reach the
+    // household activity feed, where any member's open SSE stream would see them.
+    if (broadcast && global.activityEmitter) {
       global.activityEmitter.emit('activity', { householdId, title, message, type, metadata });
     }
 

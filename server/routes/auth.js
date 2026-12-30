@@ -49,6 +49,10 @@ router.post('/forgot-password', async (req, res, next) => {
         message: `You requested a password reset. Use this token: ${token}`,
         channels: ['email'],
         metadata: { token, type: 'password_reset' },
+        // Never broadcast the reset token to the household SSE activity feed —
+        // any member with the app open would otherwise receive it and could take
+        // over the account. Email is the only delivery channel.
+        broadcast: false,
       });
     }
 
