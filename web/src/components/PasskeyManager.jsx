@@ -12,16 +12,29 @@ import {
   ListItemDecorator,
   IconButton,
   Chip,
+  Modal,
+  ModalDialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Input,
+  FormControl,
+  FormLabel,
 } from '@mui/joy';
 import Fingerprint from '@mui/icons-material/Fingerprint';
 import Delete from '@mui/icons-material/Delete';
 import Add from '@mui/icons-material/Add';
+import Edit from '@mui/icons-material/Edit';
 import { useUI } from '../context/UIContext';
 
 export default function PasskeyManager({ api, showNotification }) {
   const { confirmAction } = useUI();
   const [passkeys, setPasskeys] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [renameTarget, setRenameTarget] = useState(null);
+  const [renameName, setRenameName] = useState('');
 
   const fetchPasskeys = useCallback(async () => {
     try {
@@ -37,6 +50,7 @@ export default function PasskeyManager({ api, showNotification }) {
   }, [api, fetchPasskeys]);
 
   const handleRegister = async () => {
+    setAddOpen(false);
     setLoading(true);
     try {
       // 1. Get options from server
@@ -46,8 +60,8 @@ export default function PasskeyManager({ api, showNotification }) {
       // 2. Start registration with browser
       const attestation = await startRegistration({ optionsJSON: options });
 
-      // 3. Verify with server
-      await api.post('/passkeys/register/verify', attestation);
+      // 3. Verify with server (carry the optional user-assigned name)
+      await api.post('/passkeys/register/verify', { ...attestation, name: newName.trim() });
 
       showNotification('Passkey added successfully!', 'success');
       fetchPasskeys();
@@ -59,6 +73,24 @@ export default function PasskeyManager({ api, showNotification }) {
       );
     } finally {
       setLoading(false);
+      setNewName('');
+    }
+  };
+
+  const handleRename = async () => {
+    if (!renameTarget) return;
+    const trimmed = renameName.trim();
+    if (!trimmed) {
+      showNotification('Name is required.', 'warning');
+      return;
+    }
+    try {
+      await api.patch(`/passkeys/${renameTarget.id}`, { name: trimmed });
+      showNotification('Passkey renamed.', 'success');
+      setRenameTarget(null);
+      fetchPasskeys();
+    } catch {
+      showNotification('Failed to rename passkey.', 'danger');
     }
   };
 
@@ -93,7 +125,10 @@ export default function PasskeyManager({ api, showNotification }) {
           variant="solid"
           color="primary"
           startDecorator={<Add />}
-          onClick={handleRegister}
+          onClick={() => {
+            setNewName('');
+            setAddOpen(true);
+          }}
           loading={loading}
         >
           Add Passkey
@@ -114,21 +149,36 @@ export default function PasskeyManager({ api, showNotification }) {
             </ListItemDecorator>
             <ListItemContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography level="title-sm">Passkey ({pk.deviceType || 'Unknown'})</Typography>
+                <Typography level="title-sm">
+                  {pk.name || `Passkey (${pk.deviceType || 'Unknown'})`}
+                </Typography>
                 <Chip size="sm" variant="soft" color="neutral">
                   {new Date(pk.createdAt).toLocaleDateString()}
                 </Chip>
               </Box>
               <Typography level="body-xs" color="neutral">
+                {pk.name ? `${pk.deviceType || 'Unknown device'} · ` : ''}
                 Last used: {pk.lastUsedAt ? new Date(pk.lastUsedAt).toLocaleString() : 'Never'}
               </Typography>
             </ListItemContent>
             <IconButton
               size="sm"
+              color="neutral"
+              variant="plain"
+              aria-label="Rename passkey"
+              onClick={() => {
+                setRenameTarget(pk);
+                setRenameName(pk.name || '');
+              }}
+            >
+              <Edit />
+            </IconButton>
+            <IconButton
+              size="sm"
               color="danger"
               variant="plain"
-              onClick={() => handleDelete(pk.id)}
               aria-label="Delete passkey"
+              onClick={() => handleDelete(pk.id)}
             >
               <Delete />
             </IconButton>
@@ -140,6 +190,65 @@ export default function PasskeyManager({ api, showNotification }) {
           </Typography>
         )}
       </List>
+
+      {/* Add Passkey dialog — optional name so multiple keys can be told apart */}
+      <Modal open={addOpen} onClose={() => setAddOpen(false)}>
+        <ModalDialog sx={{ maxWidth: 420 }}>
+          <DialogTitle>Add a Passkey</DialogTitle>
+          <DialogContent>
+            <Typography level="body-sm" sx={{ mb: 2 }}>
+              Name this passkey so you can tell it apart from your others. This is optional — you
+              can rename it later.
+            </Typography>
+            <FormControl>
+              <FormLabel>Name</FormLabel>
+              <Input
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="e.g. Work Laptop, iPhone"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleRegister();
+                }}
+              />
+            </FormControl>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleRegister} loading={loading}>
+              Continue
+            </Button>
+            <Button variant="plain" color="neutral" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+          </DialogActions>
+        </ModalDialog>
+      </Modal>
+
+      {/* Rename dialog */}
+      <Modal open={!!renameTarget} onClose={() => setRenameTarget(null)}>
+        <ModalDialog sx={{ maxWidth: 420 }}>
+          <DialogTitle>Rename Passkey</DialogTitle>
+          <DialogContent>
+            <FormControl>
+              <FormLabel>Name</FormLabel>
+              <Input
+                autoFocus
+                value={renameName}
+                onChange={(e) => setRenameName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleRename();
+                }}
+              />
+            </FormControl>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleRename}>Save</Button>
+            <Button variant="plain" color="neutral" onClick={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+          </DialogActions>
+        </ModalDialog>
+      </Modal>
     </Sheet>
   );
 }

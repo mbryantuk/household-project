@@ -141,6 +141,8 @@ router.post('/register/verify', authenticateToken, async (req, res, next) => {
         verification.registrationInfo;
       const { publicKey, id, counter } = credential;
 
+      // Optional user-assigned label so multiple passkeys can be told apart.
+      const rawName = typeof req.body.name === 'string' ? req.body.name.trim() : '';
       await db.insert(passkeys).values({
         id,
         userId: req.user.id,
@@ -148,6 +150,7 @@ router.post('/register/verify', authenticateToken, async (req, res, next) => {
         publicKey: Buffer.from(publicKey).toString('base64'),
         counter,
         deviceType: credentialDeviceType,
+        name: rawName ? rawName.slice(0, 100) : null,
         backedUp: credentialBackedUp,
         transports: JSON.stringify(req.body.response.transports || []),
       });
@@ -274,8 +277,38 @@ router.get('/', authenticateToken, async (req, res, next) => {
         createdAt: pk.createdAt,
         lastUsedAt: pk.lastUsedAt,
         deviceType: pk.deviceType,
+        name: pk.name,
       }))
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PATCH /api/passkeys/:id
+ * Renames a passkey (user-assigned label). Scoped to the caller's own passkeys.
+ */
+router.patch('/:id', authenticateToken, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { name } = req.body;
+
+    if (typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({ error: 'Name is required' });
+    }
+    if (name.trim().length > 100) {
+      return res.status(400).json({ error: 'Name must be 100 characters or fewer' });
+    }
+
+    const updated = await db
+      .update(passkeys)
+      .set({ name: name.trim(), updatedAt: new Date() })
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, req.user.id)))
+      .returning({ id: passkeys.id });
+
+    if (updated.length === 0) return res.status(404).json({ error: 'Passkey not found' });
+    response.success(res, { success: true });
   } catch (err) {
     next(err);
   }

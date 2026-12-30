@@ -109,6 +109,7 @@ export const passkeys = pgTable('passkeys', {
   publicKey: text('public_key'),
   counter: integer('counter'),
   deviceType: text('device_type'),
+  name: text('name'), // user-assigned label so multiple passkeys can be told apart
   backedUp: boolean('backed_up'),
   transports: text('transports'), // JSON string
   createdAt: timestamp('created_at').defaultNow(),

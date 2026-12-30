@@ -63,7 +63,7 @@ describe('Passkeys (WebAuthn)', () => {
   };
 
   // Insert a passkey row directly (stands in for a completed registration).
-  const seedPasskey = async (userId, credentialId) => {
+  const seedPasskey = async (userId, credentialId, name = null) => {
     await db.insert(passkeys).values({
       id: credentialId,
       userId,
@@ -71,6 +71,7 @@ describe('Passkeys (WebAuthn)', () => {
       publicKey: Buffer.from('test-public-key').toString('base64'),
       counter: 0,
       deviceType: 'singleDevice',
+      name,
       backedUp: false,
       transports: JSON.stringify(['internal']),
     });
@@ -165,6 +166,65 @@ describe('Passkeys (WebAuthn)', () => {
       expect(entry).toHaveProperty('createdAt');
       expect(entry).toHaveProperty('lastUsedAt');
       expect(entry.deviceType).toBe('singleDevice');
+    });
+
+    it('returns the user-assigned name', async () => {
+      await seedPasskey(userA.id, `cred-name-${userA.id}`, 'Work Laptop');
+
+      const res = await request(app).get('/api/passkeys').set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(200);
+      const entry = res.body.data.find((pk) => pk.id === `cred-name-${userA.id}`);
+      expect(entry.name).toBe('Work Laptop');
+    });
+  });
+
+  describe('PATCH /api/passkeys/:id (rename)', () => {
+    it('renames your own passkey', async () => {
+      await seedPasskey(userA.id, `cred-rename-${userA.id}`, 'Old Name');
+
+      const res = await request(app)
+        .patch(`/api/passkeys/cred-rename-${userA.id}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'New Name' });
+
+      expect(res.status).toBe(200);
+      const list = await request(app).get('/api/passkeys').set('Authorization', `Bearer ${tokenA}`);
+      const entry = list.body.data.find((pk) => pk.id === `cred-rename-${userA.id}`);
+      expect(entry.name).toBe('New Name');
+    });
+
+    it('cannot rename a passkey you do not own (tenancy isolation)', async () => {
+      await seedPasskey(userA.id, `cred-ren-iso-${userA.id}`, 'A key');
+
+      const res = await request(app)
+        .patch(`/api/passkeys/cred-ren-iso-${userA.id}`)
+        .set('Authorization', `Bearer ${tokenB}`)
+        .send({ name: 'Hijacked' });
+
+      expect(res.status).toBe(404);
+    });
+
+    it('rejects a blank name', async () => {
+      await seedPasskey(userA.id, `cred-ren-blank-${userA.id}`, 'A key');
+
+      const res = await request(app)
+        .patch(`/api/passkeys/cred-ren-blank-${userA.id}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: '   ' });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects an overlong name', async () => {
+      await seedPasskey(userA.id, `cred-ren-long-${userA.id}`, 'A key');
+
+      const res = await request(app)
+        .patch(`/api/passkeys/cred-ren-long-${userA.id}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'x'.repeat(200) });
+
+      expect(res.status).toBe(400);
     });
   });
 

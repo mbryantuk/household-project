@@ -29,9 +29,8 @@ export function AppLockProvider({ children }) {
 
       // 2. Trigger Biometric/Passkey Auth
       const assertion = await startAuthentication({
-        ...options,
         // Item 229: Force user verification for biometric lock
-        userVerification: 'required',
+        optionsJSON: { ...options, userVerification: 'required' },
       });
 
       // 3. Verify on server
@@ -53,8 +52,7 @@ export function AppLockProvider({ children }) {
     try {
       const optionsRes = await api.get(`/passkeys/login/options?email=${user.email}`);
       const assertion = await startAuthentication({
-        ...optionsRes.data,
-        userVerification: 'required',
+        optionsJSON: { ...optionsRes.data, userVerification: 'required' },
       });
       await api.post('/passkeys/login/verify', assertion);
       return true;
