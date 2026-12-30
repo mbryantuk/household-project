@@ -499,6 +499,143 @@ router.delete(
 );
 
 // ==========================================
+// 📈 PENSION VALUE HISTORY
+// ==========================================
+
+const HISTORY_EDITABLE = ['value', 'recorded_at'];
+
+// Validate the parent pension belongs to the caller's household (prevents IDOR).
+// finance_pensions_history has no household_id of its own, so tenancy is
+// enforced through the parent pension on every route — the same approach the
+// savings-pots routes use for finance_savings_pots.
+async function requirePension(req) {
+  const pension = await dbGet(
+    req.tenantDb,
+    'SELECT id FROM finance_pensions WHERE id = ? AND household_id = ? AND deleted_at IS NULL',
+    [req.params.itemId, req.hhId]
+  );
+  if (!pension) throw new NotFoundError('Pension not found');
+}
+
+router.get(
+  '/pensions/:itemId/history',
+  authenticateToken,
+  requireHouseholdRole('viewer'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requirePension(req);
+      const rows = await dbAll(
+        req.tenantDb,
+        `SELECT h.* FROM finance_pensions_history h
+         JOIN finance_pensions p ON h.pension_id = p.id
+         WHERE h.pension_id = ? AND p.household_id = ? AND h.deleted_at IS NULL
+         ORDER BY h.recorded_at DESC`,
+        [req.params.itemId, req.hhId]
+      );
+      response.success(res, rows || []);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/pensions/:itemId/history',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requirePension(req);
+      const { value, recorded_at } = req.body;
+      const { id: newId } = await dbRun(
+        req.tenantDb,
+        'INSERT INTO finance_pensions_history (pension_id, value, recorded_at) VALUES (?, ?, ?)',
+        [req.params.itemId, value, recorded_at]
+      );
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { id: newId, value, recorded_at }, null, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.put(
+  '/pensions/:itemId/history/:historyId',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requirePension(req);
+      // SECURITY: Filter body keys against whitelist to prevent SQL injection
+      const updates = {};
+      for (const key of HISTORY_EDITABLE) {
+        if (req.body[key] !== undefined) {
+          updates[key] = req.body[key];
+        }
+      }
+      const fields = Object.keys(updates).map((k) => `${k} = ?`);
+      if (fields.length === 0) throw new AppError('Nothing to update', 400);
+
+      let sql = `UPDATE finance_pensions_history SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND pension_id = ? AND deleted_at IS NULL`;
+      const queryParams = [...Object.values(updates), req.params.historyId, req.params.itemId];
+
+      // Optimistic locking: if client sends x-version, check it matches
+      const clientVersion = req.headers['x-version']
+        ? parseInt(req.headers['x-version'], 10)
+        : null;
+      if (clientVersion !== null && !isNaN(clientVersion)) {
+        sql += ` AND version = ?`;
+        queryParams.push(clientVersion);
+      }
+
+      const result = await dbRun(req.tenantDb, sql, queryParams);
+      if (result.changes === 0) {
+        const existing = await dbGet(
+          req.tenantDb,
+          'SELECT version FROM finance_pensions_history WHERE id = ? AND pension_id = ? AND deleted_at IS NULL',
+          [req.params.historyId, req.params.itemId]
+        );
+        if (!existing) throw new NotFoundError('History entry not found');
+        if (clientVersion !== null && existing.version !== clientVersion) {
+          throw new AppError('Version conflict: resource was modified by another user', 409);
+        }
+        throw new NotFoundError('History entry not found');
+      }
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { message: 'Updated' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/pensions/:itemId/history/:historyId',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requirePension(req);
+      const result = await dbRun(
+        req.tenantDb,
+        'UPDATE finance_pensions_history SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND pension_id = ? AND deleted_at IS NULL',
+        [req.params.historyId, req.params.itemId]
+      );
+      if (result.changes === 0) throw new NotFoundError('History entry not found');
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { message: 'Deleted' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ==========================================
 // 🚀 ROUTES
 // ==========================================
 
