@@ -999,5 +999,16 @@
     "notes": "Fixed by adding a broadcast opt-out (default true, so existing callers are unaffected) to notify() and passing broadcast:false from forgot-password, so the token is delivered by email only and never reaches the activity feed. Regression test tests/routes/auth_reset_token_leak.spec.js (RED: token emitted with metadata.type=password_reset -> GREEN: no activity event carries it). Full suite: new test passes; only pre-existing load-dependent flakes fail (performance/load, shopping_scheduler, uploads temp-dir, backup timeout) - all pass in isolation, unrelated to this change. Committed on fix/password-reset-token-sse-leak (31794036). Deployed 2026-12-30: cherry-picked to main (05be4069, now main HEAD), pushed to GitHub, image rebuilt via redeploy.sh, container healthy (HTTP 200 /api/system/status).",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-005",
+    "title": "Admin request signature verification lacks replay protection and body binding",
+    "description": "The admin signature middleware (gating POST /feature-flags, DELETE /households/:id, GET /heapdump) verified HMAC signatures but had no timestamp-freshness check (captured requests replayed forever), did not bind the request body (tampering undetected), and used !== comparison (timing side-channel).",
+    "status": "qa",
+    "labels": ["bug", "server", "admin", "security"],
+    "source": "",
+    "notes": "Hardened by extracting verifier into testable middleware module (server/middleware/admin_signature.js) with: (1) 5-minute timestamp-freshness window (replay protection), (2) raw request body bound into HMAC via express.json verify callback (tamper protection), (3) crypto.timingSafeEqual (constant-time compare). Wired into routes/admin.js, removed unused crypto/SECRET_KEY imports. TDD: 8 unit tests (RED: stale/future/tampered/malformed accepted -> GREEN: all rejected). Full suite: 298/300 tests pass; 2 timeouts (shopping_scheduler, recurring_costs_fields) are pre-existing load flakes (pass in isolation). Committed on fix/admin-signature-hardening (11500d4f). Awaiting deploy approval.",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
