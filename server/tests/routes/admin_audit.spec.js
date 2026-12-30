@@ -80,4 +80,25 @@ describe('Admin Audit Log API (Pagination)', () => {
     // Ensure no overlap
     expect(res2.body.data[0].id).toBeLessThan(nextCursor);
   });
+
+  it('should clamp a negative limit instead of crashing the query', async () => {
+    // Regression: `Math.min(parseInt(limit) || 50, 100)` let a negative limit
+    // through. For limit=-1 the query ran `.limit(0)` (0 rows), then
+    // `hasMore = 0 > -1` was true, so it computed `next_cursor` from
+    // `data[data.length - 1].id` on an empty array — `undefined.id` threw a
+    // TypeError and surfaced as a 500. More negative values (e.g. -5) returned
+    // a wrong row count via `slice(0, -5)`. A negative/zero limit must be
+    // treated as "not provided" and fall back to the default, not crash.
+    const res = await request(app)
+      .get('/api/admin/audit-logs?limit=-1')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    // The invalid limit falls back to the default (50), so the result is bounded
+    // rather than unbounded. (Not an exact count: a system admin with no
+    // householdId filter sees every household's logs, so the total varies with
+    // whatever else the suite has recorded.)
+    expect(res.body.data.length).toBeLessThanOrEqual(50);
+  });
 });

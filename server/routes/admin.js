@@ -98,7 +98,12 @@ router.get('/audit-logs', async (req, res, next) => {
   try {
     const hhId = req.query.householdId ? parseInt(req.query.householdId) : null;
     const cursor = req.query.cursor ? parseInt(req.query.cursor) : null;
-    const limit = Math.min(parseInt(req.query.limit) || 50, 100);
+    // A missing, non-numeric, zero, or negative limit means "not provided" — fall
+    // back to the default. A valid positive limit is capped at 100. Negative values
+    // used to crash: `.limit(limit + 1)` ran with 0 rows, `hasMore` stayed true, and
+    // next_cursor was read off an empty array (undefined.id -> 500).
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isNaN(parsedLimit) || parsedLimit < 1 ? 50 : Math.min(parsedLimit, 100);
 
     if (
       req.user.systemRole !== 'admin' &&
