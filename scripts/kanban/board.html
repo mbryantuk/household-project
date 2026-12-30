@@ -30,11 +30,18 @@
         color: #cdd6f4;
         border: none;
         border-radius: 6px;
-        padding: 6px 12px;
+        padding: 8px 14px;
         cursor: pointer;
+        min-height: 36px;
       }
       button:hover {
         background: #585b70;
+      }
+      @media (max-width: 768px) {
+        button {
+          padding: 10px 16px;
+          min-height: 44px;
+        }
       }
       #error {
         color: #f38ba8;
@@ -48,6 +55,16 @@
         padding: 16px;
         overflow-x: auto;
         align-items: flex-start;
+      }
+      @media (max-width: 768px) {
+        #board {
+          flex-direction: column;
+          overflow-x: visible;
+        }
+        .column {
+          min-width: 100%;
+          width: 100%;
+        }
       }
       .column {
         background: #181825;
@@ -63,11 +80,26 @@
         border-bottom: 1px solid #313244;
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 8px;
       }
       .column h2 .count {
         color: #a6adc8;
         font-weight: normal;
+      }
+      .column h2 .toggle {
+        background: none;
+        border: none;
+        color: #a6adc8;
+        cursor: pointer;
+        padding: 2px 6px;
+        font-size: 12px;
+      }
+      .column h2 .toggle:hover {
+        color: #cdd6f4;
+      }
+      .column.collapsed .cards {
+        display: none;
       }
       .cards {
         padding: 8px;
@@ -88,6 +120,8 @@
       .card .title {
         font-size: 13px;
         margin: 2px 0;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
       }
       .card .labels {
         font-size: 11px;
@@ -106,13 +140,21 @@
         color: #cdd6f4;
         border: 1px solid #45475a;
         border-radius: 4px;
-        padding: 4px;
+        padding: 6px;
+        min-height: 32px;
+      }
+      @media (max-width: 768px) {
+        .card select {
+          padding: 8px;
+          min-height: 40px;
+        }
       }
     </style>
   </head>
   <body>
     <header>
       <h1>Kanban board</h1>
+      <button id="toggle-notes">Hide notes</button>
       <button id="refresh">Refresh</button>
     </header>
     <div id="error"></div>
@@ -149,6 +191,17 @@
           count.className = 'count';
           count.textContent = String(group.length);
           h2.appendChild(count);
+
+          const toggle = document.createElement('button');
+          toggle.className = 'toggle';
+          toggle.textContent = '−';
+          toggle.title = 'Collapse/expand column';
+          toggle.addEventListener('click', () => {
+            col.classList.toggle('collapsed');
+            toggle.textContent = col.classList.contains('collapsed') ? '+' : '−';
+          });
+          h2.appendChild(toggle);
+
           col.appendChild(h2);
 
           const cardsEl = document.createElement('div');
@@ -223,6 +276,17 @@
       }
 
       document.getElementById('refresh').addEventListener('click', load);
+
+      let notesHidden = false;
+      document.getElementById('toggle-notes').addEventListener('click', () => {
+        notesHidden = !notesHidden;
+        document.getElementById('toggle-notes').textContent = notesHidden ? 'Show notes' : 'Hide notes';
+        const notesEls = document.querySelectorAll('.card .notes');
+        notesEls.forEach((el) => {
+          el.style.display = notesHidden ? 'none' : 'block';
+        });
+      });
+
       load();
     </script>
   </body>
