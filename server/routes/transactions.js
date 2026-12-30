@@ -244,4 +244,39 @@ router.put(
   }
 );
 
+// DELETE /api/households/:id/transactions/:id (soft-delete)
+// Sets deleted_at so the row leaves the ledger list but is retained for audit,
+// consistent with meals/members. Scoped to the caller's household.
+router.delete(
+  '/:id',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      const result = await dbRun(
+        req.tenantDb,
+        'UPDATE transactions SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL',
+        [req.params.id, req.hhId]
+      );
+
+      if (result.changes === 0) throw new NotFoundError('Transaction not found');
+
+      await auditLog(
+        req.hhId,
+        req.user.id,
+        'TRANSACTION_DELETE',
+        'transactions',
+        req.params.id,
+        null,
+        req
+      );
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { message: 'Transaction deleted' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 module.exports = router;
