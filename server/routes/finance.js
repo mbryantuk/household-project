@@ -189,6 +189,10 @@ const handleUpdateItem = (table) => async (req, res, next) => {
       if (validColumns.includes(k) && !serverManaged.has(k)) updates[k] = req.body[k];
     });
     const fields = Object.keys(updates).map((k) => `${k} = ?`);
+    // Guard the empty case: with no editable columns left, `SET , updated_at = ...`
+    // is a SQL syntax error that would surface as a 500. Reject with 400 instead,
+    // consistent with the transactions and savings-pot update handlers.
+    if (fields.length === 0) throw new AppError('Nothing to update', 400);
     let sql = `UPDATE ${table} SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND household_id = ? AND deleted_at IS NULL`;
     const queryParams = [...Object.values(updates), req.params.itemId, req.hhId];
 
