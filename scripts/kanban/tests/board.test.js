@@ -40,7 +40,7 @@ test('nextId pads to 3 digits and continues the sequence', () => {
   assert.strictEqual(nextId('REQ', []), 'REQ-001');
 });
 
-test('isValidStatus accepts only the five statuses', () => {
+test('isValidStatus accepts only the valid statuses', () => {
   assert.ok(STATUSES.every(isValidStatus));
   assert.ok(!isValidStatus('backlog '));
   assert.ok(!isValidStatus('done-ish'));

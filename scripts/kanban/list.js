@@ -5,7 +5,7 @@ function renderBoard(cards) {
   const boardEmpty = cards.length === 0;
   for (const status of STATUSES) {
     const group = cards.filter((card) => card.status === status);
-    // Skip zero-card statuses only when the board is empty; otherwise print all five.
+    // Skip zero-card statuses only when the board is empty; otherwise print all statuses.
     if (boardEmpty && group.length === 0) continue;
     lines.push(`${status} (${group.length})`);
     for (const card of group) {

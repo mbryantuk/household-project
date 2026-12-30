@@ -40,9 +40,9 @@ test('renderBoard appends labels to a card line when present', () => {
   assert.doesNotMatch(out, /US-002 Beta \[/);
 });
 
-test('renderBoard prints all five statuses with counts on a non-empty board', () => {
+test('renderBoard prints all six statuses with counts on a non-empty board', () => {
   const out = renderBoard(cards);
-  for (const status of ['backlog', 'in-progress', 'in-review', 'done', 'cancelled']) {
+  for (const status of ['backlog', 'planning', 'in-progress', 'qa', 'done', 'cancelled']) {
     assert.match(out, new RegExp(`^${status} \\(\\d+\\)$`, 'm'));
   }
 });

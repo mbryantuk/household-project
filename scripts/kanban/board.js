@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const STATUSES = ['backlog', 'in-progress', 'in-review', 'done', 'cancelled'];
+const STATUSES = ['backlog', 'planning', 'in-progress', 'qa', 'done', 'cancelled'];
 
 const BOARD_PATH = path.join(__dirname, 'board.json');
 
