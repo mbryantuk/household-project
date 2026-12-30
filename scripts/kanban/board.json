@@ -1004,7 +1004,7 @@
     "id": "REQ-005",
     "title": "Admin request signature verification lacks replay protection and body binding",
     "description": "The admin signature middleware (gating POST /feature-flags, DELETE /households/:id, GET /heapdump) verified HMAC signatures but had no timestamp-freshness check (captured requests replayed forever), did not bind the request body (tampering undetected), and used !== comparison (timing side-channel).",
-    "status": "qa",
+    "status": "done",
     "labels": ["bug", "server", "admin", "security"],
     "source": "",
     "notes": "Hardened by extracting verifier into testable middleware module (server/middleware/admin_signature.js) with: (1) 5-minute timestamp-freshness window (replay protection), (2) raw request body bound into HMAC via express.json verify callback (tamper protection), (3) crypto.timingSafeEqual (constant-time compare). Wired into routes/admin.js, removed unused crypto/SECRET_KEY imports. TDD: 8 unit tests (RED: stale/future/tampered/malformed accepted -> GREEN: all rejected). Full suite: 298/300 tests pass; 2 timeouts (shopping_scheduler, recurring_costs_fields) are pre-existing load flakes (pass in isolation). Committed on fix/admin-signature-hardening (11500d4f). Awaiting deploy approval.",
