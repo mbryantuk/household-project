@@ -203,6 +203,7 @@
       }
 
       async function move(id, status) {
+        let errMsg = null;
         try {
           const res = await fetch('/api/move', {
             method: 'POST',
@@ -210,11 +211,15 @@
             body: JSON.stringify({ id, status }),
           });
           const body = await res.json();
-          if (!body.ok) showError(body.error || 'Move failed');
+          if (!body.ok) errMsg = body.error || 'Move failed';
         } catch (err) {
-          showError('Move failed: ' + err.message);
+          errMsg = 'Move failed: ' + err.message;
         }
+        // Re-render from the server so the UI never drifts, then re-apply the
+        // error: load() clears the error banner on success, so a move error must
+        // be shown *after* the re-render or the user never sees why it failed.
         await load();
+        if (errMsg) showError(errMsg);
       }
 
       document.getElementById('refresh').addEventListener('click', load);
