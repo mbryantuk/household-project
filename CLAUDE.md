@@ -64,6 +64,10 @@ A task is not "complete" until the relevant gates pass:
 - **Regression mandate:** a bug fix must include a test that replicates the failure (fails on `main`, passes on the branch).
 - Test cleanup (`test:tidy` → `server/scripts/cleanup_test_data.js`) runs automatically after test suites; it removes test users/households (keeping the most recent) and orphan `.db` files.
 
+## Kanban board
+
+Work is tracked on a zero-dependency kanban board at `scripts/kanban/board.json`. View it with `node scripts/kanban/list.js`, add requests with `node scripts/kanban/add.js "<title>"`, and move cards with `node scripts/kanban/move.js <id> <status>`. Statuses are the delivery lifecycle `backlog | planning | in-progress | qa | done | cancelled`, where **`done` means shipped** (pushed to GitHub + image rebuilt + deployed via `redeploy.sh`) — a card only reaches `done` after an actual deploy, which per the golden rules needs the user's explicit approval. Claude drives the board on user approval and builds test-first per the testing gates above. Details: `scripts/kanban/README.md`.
+
 ## Gotchas
 
 - **`server/data/` and `server/backups/` are gitignored** (tenant SQLite + backups). Never commit them.

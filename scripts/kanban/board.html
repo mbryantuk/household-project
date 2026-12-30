@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kanban board</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #1e1e2e;
+        color: #cdd6f4;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid #313244;
+      }
+      header h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      button {
+        background: #45475a;
+        color: #cdd6f4;
+        border: none;
+        border-radius: 6px;
+        padding: 8px 14px;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      button:hover {
+        background: #585b70;
+      }
+      @media (max-width: 768px) {
+        button {
+          padding: 10px 16px;
+          min-height: 44px;
+        }
+      }
+      #error {
+        color: #f38ba8;
+        padding: 8px 16px 0;
+        min-height: 1em;
+        font-size: 13px;
+      }
+      #board {
+        display: flex;
+        gap: 12px;
+        padding: 16px;
+        overflow-x: auto;
+        align-items: flex-start;
+      }
+      @media (max-width: 768px) {
+        #board {
+          flex-direction: column;
+          overflow-x: visible;
+        }
+        .column {
+          min-width: 100%;
+          width: 100%;
+        }
+      }
+      .column {
+        background: #181825;
+        border: 1px solid #313244;
+        border-radius: 8px;
+        min-width: 240px;
+        flex: 0 0 auto;
+      }
+      .column h2 {
+        font-size: 14px;
+        margin: 0;
+        padding: 10px 12px;
+        border-bottom: 1px solid #313244;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .column h2 .count {
+        color: #a6adc8;
+        font-weight: normal;
+      }
+      .column h2 .toggle {
+        background: none;
+        border: none;
+        color: #a6adc8;
+        cursor: pointer;
+        padding: 2px 6px;
+        font-size: 12px;
+      }
+      .column h2 .toggle:hover {
+        color: #cdd6f4;
+      }
+      .column.collapsed .cards {
+        display: none;
+      }
+      .cards {
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .card {
+        background: #262637;
+        border: 1px solid #313244;
+        border-radius: 6px;
+        padding: 8px;
+      }
+      .card .id {
+        font-size: 11px;
+        color: #a6adc8;
+      }
+      .card .title {
+        font-size: 13px;
+        margin: 2px 0;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+      }
+      .card .labels {
+        font-size: 11px;
+        color: #89b4fa;
+      }
+      .card .notes {
+        font-size: 11px;
+        color: #a6adc8;
+        margin-top: 4px;
+        white-space: pre-wrap;
+      }
+      .card select {
+        margin-top: 6px;
+        width: 100%;
+        background: #313244;
+        color: #cdd6f4;
+        border: 1px solid #45475a;
+        border-radius: 4px;
+        padding: 6px;
+        min-height: 32px;
+      }
+      @media (max-width: 768px) {
+        .card select {
+          padding: 8px;
+          min-height: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Kanban board</h1>
+      <button id="toggle-notes">Hide notes</button>
+      <button id="refresh">Refresh</button>
+    </header>
+    <div id="error"></div>
+    <div id="board"></div>
+    <script>
+      const boardEl = document.getElementById('board');
+      const errorEl = document.getElementById('error');
+
+      function showError(msg) {
+        errorEl.textContent = msg || '';
+      }
+
+      async function load() {
+        try {
+          const res = await fetch('/api/board');
+          const { statuses, cards } = await res.json();
+          render(statuses, cards);
+          showError('');
+        } catch (err) {
+          showError('Failed to load board: ' + err.message);
+        }
+      }
+
+      function render(statuses, cards) {
+        boardEl.innerHTML = '';
+        for (const status of statuses) {
+          const group = cards.filter((c) => c.status === status);
+          const col = document.createElement('div');
+          col.className = 'column';
+
+          const h2 = document.createElement('h2');
+          h2.appendChild(document.createTextNode(status));
+          const count = document.createElement('span');
+          count.className = 'count';
+          count.textContent = String(group.length);
+          h2.appendChild(count);
+
+          const toggle = document.createElement('button');
+          toggle.className = 'toggle';
+          toggle.textContent = '−';
+          toggle.title = 'Collapse/expand column';
+          toggle.addEventListener('click', () => {
+            col.classList.toggle('collapsed');
+            toggle.textContent = col.classList.contains('collapsed') ? '+' : '−';
+          });
+          h2.appendChild(toggle);
+
+          col.appendChild(h2);
+
+          const cardsEl = document.createElement('div');
+          cardsEl.className = 'cards';
+          for (const card of group) cardsEl.appendChild(cardEl(card, statuses));
+          col.appendChild(cardsEl);
+
+          boardEl.appendChild(col);
+        }
+      }
+
+      function cardEl(card, statuses) {
+        const el = document.createElement('div');
+        el.className = 'card';
+
+        const id = document.createElement('div');
+        id.className = 'id';
+        id.textContent = card.id;
+        el.appendChild(id);
+
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = card.title;
+        el.appendChild(title);
+
+        if (card.labels && card.labels.length) {
+          const labels = document.createElement('div');
+          labels.className = 'labels';
+          labels.textContent = card.labels.join(', ');
+          el.appendChild(labels);
+        }
+
+        if (card.notes) {
+          const notes = document.createElement('div');
+          notes.className = 'notes';
+          notes.textContent = card.notes;
+          el.appendChild(notes);
+        }
+
+        const select = document.createElement('select');
+        for (const s of statuses) {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          if (s === card.status) opt.selected = true;
+          select.appendChild(opt);
+        }
+        select.addEventListener('change', () => move(card.id, select.value));
+        el.appendChild(select);
+
+        return el;
+      }
+
+      async function move(id, status) {
+        let errMsg = null;
+        try {
+          const res = await fetch('/api/move', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id, status }),
+          });
+          const body = await res.json();
+          if (!body.ok) errMsg = body.error || 'Move failed';
+        } catch (err) {
+          errMsg = 'Move failed: ' + err.message;
+        }
+        // Re-render from the server so the UI never drifts, then re-apply the
+        // error: load() clears the error banner on success, so a move error must
+        // be shown *after* the re-render or the user never sees why it failed.
+        await load();
+        if (errMsg) showError(errMsg);
+      }
+
+      document.getElementById('refresh').addEventListener('click', load);
+
+      let notesHidden = false;
+      document.getElementById('toggle-notes').addEventListener('click', () => {
+        notesHidden = !notesHidden;
+        document.getElementById('toggle-notes').textContent = notesHidden ? 'Show notes' : 'Hide notes';
+        const notesEls = document.querySelectorAll('.card .notes');
+        notesEls.forEach((el) => {
+          el.style.display = notesHidden ? 'none' : 'block';
+        });
+      });
+
+      load();
+    </script>
+  </body>
+</html>

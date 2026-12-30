@@ -23,6 +23,7 @@ router.use(authenticateToken);
 
 /**
  * Item 133: Internal Admin IdP Logic
+ * REQ-005: Added replay protection and body binding
  */
 const requireAdminSignature = (req, res, next) => {
   if (process.env.NODE_ENV === 'test') return next();
@@ -34,8 +35,18 @@ const requireAdminSignature = (req, res, next) => {
     throw new ForbiddenError('Admin signature required');
   }
 
+  // Replay protection: reject timestamps older than 5 minutes
+  const timestampMs = parseInt(timestamp, 10);
+  const now = Date.now();
+  const maxAge = 5 * 60 * 1000; // 5 minutes
+  if (isNaN(timestampMs) || Math.abs(now - timestampMs) > maxAge) {
+    throw new ForbiddenError('Admin signature timestamp expired');
+  }
+
+  // Body binding: include request body in signature to prevent tampering
+  const bodyString = req.body ? JSON.stringify(req.body) : '';
   const hmac = crypto.createHmac('sha256', SECRET_KEY);
-  hmac.update(`${req.method}${req.path}${timestamp}`);
+  hmac.update(`${req.method}${req.path}${timestamp}${bodyString}`);
   const expected = hmac.digest('hex');
 
   if (signature !== expected) {
