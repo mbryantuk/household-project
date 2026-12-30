@@ -41,10 +41,13 @@ Use the glob form — bare directories are not expanded by Node. 25 tests across
 
 ## Workflow
 
-1. **Scope:** Claude captures work as cards (`add.js` or the seeded stories) and moves scoped items to `planning`.
-2. **Pick up:** with the user's approval, a card moves to `in-progress`.
-3. **Build:** test-first, per the repo's testing gates (Definition of Done).
-4. **QA:** the card moves to `qa` once tests pass.
-5. **Ship:** the card moves to `done` only after the work is pushed, the image is rebuilt, and `redeploy.sh` has run — which requires the user's explicit deploy approval.
+**This lifecycle is the standard for every request going forward.** Nothing is built ad-hoc outside the board: each request is captured as a card and worked through to `done`. A card is not `done` until the work is **verified working** — tests pass _and_ the behaviour is confirmed (endpoint exercised, feature seen to function) — not just code-written.
+
+1. **Capture:** the request becomes a card (`add.js`, or a seeded `US-###` story). New requests start in `backlog`.
+2. **Scope:** scoped items move to `planning`.
+3. **Pick up:** with the user's approval, a card moves to `in-progress`.
+4. **Build:** test-first, per the repo's testing gates (Definition of Done).
+5. **QA:** the card moves to `qa` once tests pass — and the feature is verified working, not merely implemented.
+6. **Ship:** the card moves to `done` only after the work is pushed, the image is rebuilt, and `redeploy.sh` has run — which requires the user's explicit deploy approval.
 
 Cards that are dropped or superseded move to `cancelled`.
