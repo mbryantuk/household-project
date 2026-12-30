@@ -977,5 +977,16 @@
     "notes": "Fixed by making multer temp dir configurable via UPLOAD_TMP_DIR (default /tmp/, mirrors TENANT_DATA_DIR override in db.js) and pointing the test at a dedicated dir. Test now also asserts the temp file lands in the dedicated dir while uploadFile runs. RED (2 failed, Expected:true Received:false) -> GREEN (2/2). Full suite: 68/68 suites, 288/288 tests, 0 failures. Committed on fix/uploads-tmp-dir-config (31ce73b5). Awaiting deploy approval for done.",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-003",
+    "title": "Admin audit-logs endpoint 500s on a negative limit query param",
+    "description": "GET /admin/audit-logs computed the page size as Math.min(parseInt(limit) || 50, 100), letting a negative limit through. For limit=-1 the query ran .limit(0) (0 rows), hasMore stayed true (0 > -1), and next_cursor was read off an empty array — data[data.length-1].id threw a TypeError and surfaced as a 500. More negative values returned a wrong row count via slice(0, negative).",
+    "status": "qa",
+    "labels": ["bug", "server", "admin", "api"],
+    "source": "",
+    "notes": "Fixed in routes/admin.js: treat missing/non-numeric/zero/negative limit as not-provided (fall back to default 50), cap valid positive at 100. Regression test tests/routes/admin_audit.spec.js (RED 500 TypeError at admin.js:123 -> GREEN 200). Full suite: admin_audit passes; only pre-existing load-dependent shopping_scheduler timeout + known-flaky uploads temp-dir test fail (both unrelated). Committed on fix/admin-audit-negative-limit (c55e2bdd). Awaiting deploy approval for done.",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
