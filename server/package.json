@@ -6,6 +6,7 @@
     "start": "tsx server.js",
     "test": "NODE_OPTIONS=--experimental-vm-modules NODE_ENV=test jest && npm run test:tidy",
     "build": "echo 'No build step for server yet. Run start.'",
+    "lint": "eslint .",
     "test:tidy": "NODE_ENV=test tsx scripts/cleanup_test_data.js",
     "test:full": "NODE_OPTIONS=--experimental-vm-modules NODE_ENV=test jest --config jest.config.js --verbose; npm run test:tidy",
     "test:perf": "NODE_ENV=test jest tests/performance; npm run test:tidy",
