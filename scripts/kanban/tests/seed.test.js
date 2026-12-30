@@ -25,6 +25,17 @@ test('parseCsv handles a field containing a comma', () => {
   assert.strictEqual(rows[0].summary, 'Buy, store');
 });
 
+test('parseCsv unescapes doubled quotes inside quoted fields', () => {
+  const rows = parseCsv(
+    'Summary,Description,Status,Labels\n' +
+      '"He said ""hi"" loudly","A ""quoted"" dashboard (""HomeView"")","Backlog","Test"\n'
+  );
+  assert.strictEqual(rows[0].summary, 'He said "hi" loudly');
+  assert.strictEqual(rows[0].description, 'A "quoted" dashboard ("HomeView")');
+  assert.strictEqual(rows[0].status, 'Backlog');
+  assert.deepStrictEqual(rows[0].labels, ['Test']);
+});
+
 test('seed creates US-### cards and is idempotent', () => {
   const p = path.join(os.tmpdir(), 'kb-seed-' + Date.now() + '.json');
   const first = seed(CSV, p);

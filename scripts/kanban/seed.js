@@ -5,6 +5,11 @@ const { BOARD_PATH, isValidStatus, loadBoard, saveBoard, makeCard } = require('.
 function parseCsv(text) {
   const lines = text.split('\n');
   const rows = [];
+  // CSV escaping: a literal quote inside a quoted field is doubled (""),
+  // so unescape it back to a single quote. This parser treats every field
+  // as quoted (it strips the outer quotes and splits on '","'), so the
+  // unescape applies uniformly; undefined fields (malformed rows) pass through.
+  const unescape = (field) => (typeof field === 'string' ? field.replace(/""/g, '"') : field);
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     if (!line.trim()) continue;
@@ -13,10 +18,10 @@ function parseCsv(text) {
     if (s.endsWith('"')) s = s.slice(0, -1);
     const [summary, description, status, labelsField = ''] = s.split('","');
     rows.push({
-      summary,
-      description,
-      status,
-      labels: labelsField
+      summary: unescape(summary),
+      description: unescape(description),
+      status: unescape(status),
+      labels: unescape(labelsField)
         .split(',')
         .map((x) => x.trim())
         .filter(Boolean),

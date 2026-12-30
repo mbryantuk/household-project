@@ -68,7 +68,7 @@
   {
     "id": "US-007",
     "title": "View Dashboard",
-    "description": "As a user, I want to see a high-level dashboard (\"\"HomeView\"\"), so that I can get an immediate overview of my household's status.",
+    "description": "As a user, I want to see a high-level dashboard (\"HomeView\"), so that I can get an immediate overview of my household's status.",
     "status": "backlog",
     "labels": ["Dashboard (Home)"],
     "source": "USER_STORIES.csv#7",
@@ -101,7 +101,7 @@
   {
     "id": "US-010",
     "title": "Categorize Members (Adult/Child)",
-    "description": "As a user, I want to categorize members as \"\"Adults\"\" or \"\"Children\"\", so that the system can apply appropriate logic (e.g., financial ownership).",
+    "description": "As a user, I want to categorize members as \"Adults\" or \"Children\", so that the system can apply appropriate logic (e.g., financial ownership).",
     "status": "backlog",
     "labels": ["People & Members"],
     "source": "USER_STORIES.csv#10",
@@ -343,7 +343,7 @@
   {
     "id": "US-032",
     "title": "Track Savings & Pots",
-    "description": "As a user, I want to track Savings Accounts and specific \"\"Pots\"\" (goals), so that I can monitor progress toward financial targets.",
+    "description": "As a user, I want to track Savings Accounts and specific \"Pots\" (goals), so that I can monitor progress toward financial targets.",
     "status": "backlog",
     "labels": ["Finance (The Core)"],
     "source": "USER_STORIES.csv#32",
@@ -420,7 +420,7 @@
   {
     "id": "US-039",
     "title": "Link Cost to Asset",
-    "description": "As a user, I want to link a cost to a specific asset or vehicle (e.g., \"\"Car Insurance\"\" linked to \"\"Ford Fiesta\"\"), so that the total cost of ownership is clear.",
+    "description": "As a user, I want to link a cost to a specific asset or vehicle (e.g., \"Car Insurance\" linked to \"Ford Fiesta\"), so that the total cost of ownership is clear.",
     "status": "backlog",
     "labels": ["Finance (The Core)"],
     "source": "USER_STORIES.csv#39",
@@ -431,7 +431,7 @@
   {
     "id": "US-040",
     "title": "Project Costs to Calendar",
-    "description": "As a user, I want the system to project these costs onto the calendar (\"\"Nearest Working Day\"\" logic), so that I know exactly when money leaves my account.",
+    "description": "As a user, I want the system to project these costs onto the calendar (\"Nearest Working Day\" logic), so that I know exactly when money leaves my account.",
     "status": "backlog",
     "labels": ["Finance (The Core)"],
     "source": "USER_STORIES.csv#40",
@@ -442,7 +442,7 @@
   {
     "id": "US-041",
     "title": "Budget Progress View",
-    "description": "As a user, I want to see a \"\"Budget Progress\"\" view, so that I can compare actual spending against the projected recurring costs for the month.",
+    "description": "As a user, I want to see a \"Budget Progress\" view, so that I can compare actual spending against the projected recurring costs for the month.",
     "status": "backlog",
     "labels": ["Finance (The Core)"],
     "source": "USER_STORIES.csv#41",
@@ -475,7 +475,7 @@
   {
     "id": "US-044",
     "title": "Configure Global Settings",
-    "description": "As a user, I want to configure global application settings, so that I can toggle modules (e.g., turn off \"\"Pets\"\" if I don't have any).",
+    "description": "As a user, I want to configure global application settings, so that I can toggle modules (e.g., turn off \"Pets\" if I don't have any).",
     "status": "backlog",
     "labels": ["Settings & Admin"],
     "source": "USER_STORIES.csv#44",
