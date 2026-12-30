@@ -1032,5 +1032,38 @@
     "notes": "",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-008",
+    "title": "Add DELETE endpoint for transactions (soft-delete)",
+    "description": "transactions has GET/POST/PATCH(batch)/PUT but no DELETE. Add DELETE /api/households/:hhId/transactions/:id that soft-deletes (sets deleted_at), consistent with meals and other objects. TDD: delete sets deleted_at, transaction disappears from list, tenancy-isolated (cannot delete another household's transaction).",
+    "status": "qa",
+    "labels": ["transactions", "finance", "api", "tests"],
+    "source": "",
+    "notes": "",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-009",
+    "title": "Add CRUD API for vehicle_services",
+    "description": "vehicle_services table exists (read-only today, used by the maintenance-forecast service) but has no management API. Add nested routes under /vehicles/:vehicleId/services mirroring the mileage pattern: GET list, GET :serviceId, POST, PUT, DELETE. Enforce tenancy via the parent vehicle. TDD.",
+    "status": "qa",
+    "labels": ["vehicles", "api", "tests"],
+    "source": "",
+    "notes": "",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-010",
+    "title": "Add CRUD API for finance_pensions_history (pension value tracking)",
+    "description": "finance_pensions_history table exists but is dead code (no write path, no UI) and lacks a household_id column. Add nested routes under /pensions/:itemId/history mirroring savings-pots: GET list, POST, PUT, DELETE. Enforce tenancy by joining through finance_pensions (which has household_id). Note: nothing consumes it yet. TDD.",
+    "status": "qa",
+    "labels": ["finance", "pensions", "api", "tests"],
+    "source": "",
+    "notes": "",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
