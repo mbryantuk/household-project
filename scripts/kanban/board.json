@@ -988,5 +988,16 @@
     "notes": "Fixed in routes/admin.js: treat missing/non-numeric/zero/negative limit as not-provided (fall back to default 50), cap valid positive at 100. Regression test tests/routes/admin_audit.spec.js (RED 500 TypeError at admin.js:123 -> GREEN 200). Full suite: admin_audit passes; only pre-existing load-dependent shopping_scheduler timeout + known-flaky uploads temp-dir test fail (both unrelated). Committed on fix/admin-audit-negative-limit (c55e2bdd). Awaiting deploy approval for done.",
     "added": "2026-12-30",
     "updated": "2026-12-30"
+  },
+  {
+    "id": "REQ-004",
+    "title": "Password reset token leaks to all household members via the SSE activity feed (account takeover)",
+    "description": "POST /api/auth/forgot-password passes the reset token to notificationRouter.notify(), which unconditionally emits an activity event on global.activityEmitter before the channel loop (even for email-only notifications). The SSE stream (/api/notifications/stream) forwards any activity event matching the householdId to every connected member with no userId or sensitivity filter, so any household member with the app open receives the victim reset token in real time and can take over the account.",
+    "status": "qa",
+    "labels": ["bug", "server", "auth", "security"],
+    "source": "",
+    "notes": "Fixed by adding a broadcast opt-out (default true, so existing callers are unaffected) to notify() and passing broadcast:false from forgot-password, so the token is delivered by email only and never reaches the activity feed. Regression test tests/routes/auth_reset_token_leak.spec.js (RED: token emitted with metadata.type=password_reset -> GREEN: no activity event carries it). Full suite: new test passes; only pre-existing load-dependent flakes fail (performance/load, shopping_scheduler, uploads temp-dir, backup timeout) - all pass in isolation, unrelated to this change. Committed on fix/password-reset-token-sse-leak (31794036). Awaiting deploy approval for done.",
+    "added": "2026-12-30",
+    "updated": "2026-12-30"
   }
 ]
