@@ -230,6 +230,169 @@ router.post(
 );
 
 /**
+ * VEHICLE SERVICES (nested CRUD under /vehicles/:vehicleId/services)
+ *
+ * The vehicle_services table was read by the maintenance-forecast service but
+ * had no management API. Tenancy is enforced twice: the parent vehicle must
+ * belong to the caller's household (requireVehicle), and every query also
+ * filters household_id. Deletes are soft (deleted_at), consistent with the
+ * Item-94 soft-delete migration that added deleted_at/version to this table.
+ */
+const SERVICE_EDITABLE = ['date', 'description', 'cost', 'mileage', 'notes'];
+
+// Validate the parent vehicle belongs to the caller's household (prevents IDOR
+// and stops services being attached to another household's vehicle).
+async function requireVehicle(req) {
+  const vehicle = await dbGet(
+    req.tenantDb,
+    'SELECT id FROM vehicles WHERE id = ? AND household_id = ? AND deleted_at IS NULL',
+    [req.params.vehicleId, req.hhId]
+  );
+  if (!vehicle) throw new NotFoundError('Vehicle not found');
+}
+
+router.get(
+  '/vehicles/:vehicleId/services',
+  authenticateToken,
+  requireHouseholdRole('viewer'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requireVehicle(req);
+      const rows = await dbAll(
+        req.tenantDb,
+        'SELECT * FROM vehicle_services WHERE vehicle_id = ? AND household_id = ? AND deleted_at IS NULL ORDER BY date DESC',
+        [req.params.vehicleId, req.hhId]
+      );
+      response.success(res, rows || []);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  '/vehicles/:vehicleId/services/:serviceId',
+  authenticateToken,
+  requireHouseholdRole('viewer'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requireVehicle(req);
+      const row = await dbGet(
+        req.tenantDb,
+        'SELECT * FROM vehicle_services WHERE id = ? AND vehicle_id = ? AND household_id = ? AND deleted_at IS NULL',
+        [req.params.serviceId, req.params.vehicleId, req.hhId]
+      );
+      if (!row) throw new NotFoundError('Service not found');
+      response.success(res, row);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/vehicles/:vehicleId/services',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requireVehicle(req);
+      const { date, description, cost, mileage, notes } = req.body;
+      const { id: newId } = await dbRun(
+        req.tenantDb,
+        'INSERT INTO vehicle_services (household_id, vehicle_id, date, description, cost, mileage, notes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [req.hhId, req.params.vehicleId, date, description, cost, mileage, notes]
+      );
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { id: newId, date, description, cost, mileage, notes }, null, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.put(
+  '/vehicles/:vehicleId/services/:serviceId',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requireVehicle(req);
+      // SECURITY: Filter body keys against whitelist to prevent SQL injection
+      const updates = {};
+      for (const key of SERVICE_EDITABLE) {
+        if (req.body[key] !== undefined) {
+          updates[key] = req.body[key];
+        }
+      }
+      const fields = Object.keys(updates).map((k) => `${k} = ?`);
+      if (fields.length === 0) throw new AppError('Nothing to update', 400);
+
+      let sql = `UPDATE vehicle_services SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND vehicle_id = ? AND household_id = ? AND deleted_at IS NULL`;
+      const queryParams = [
+        ...Object.values(updates),
+        req.params.serviceId,
+        req.params.vehicleId,
+        req.hhId,
+      ];
+
+      // Optimistic locking: if client sends x-version, check it matches
+      const clientVersion = req.headers['x-version']
+        ? parseInt(req.headers['x-version'], 10)
+        : null;
+      if (clientVersion !== null && !isNaN(clientVersion)) {
+        sql += ` AND version = ?`;
+        queryParams.push(clientVersion);
+      }
+
+      const result = await dbRun(req.tenantDb, sql, queryParams);
+      if (result.changes === 0) {
+        const existing = await dbGet(
+          req.tenantDb,
+          'SELECT version FROM vehicle_services WHERE id = ? AND vehicle_id = ? AND household_id = ? AND deleted_at IS NULL',
+          [req.params.serviceId, req.params.vehicleId, req.hhId]
+        );
+        if (!existing) throw new NotFoundError('Service not found');
+        if (clientVersion !== null && existing.version !== clientVersion) {
+          throw new AppError('Version conflict: resource was modified by another user', 409);
+        }
+        throw new NotFoundError('Service not found');
+      }
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { message: 'Updated' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/vehicles/:vehicleId/services/:serviceId',
+  authenticateToken,
+  requireHouseholdRole('member'),
+  useTenantDb,
+  async (req, res, next) => {
+    try {
+      await requireVehicle(req);
+      const result = await dbRun(
+        req.tenantDb,
+        'UPDATE vehicle_services SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ? AND vehicle_id = ? AND household_id = ? AND deleted_at IS NULL',
+        [req.params.serviceId, req.params.vehicleId, req.hhId]
+      );
+      if (result.changes === 0) throw new NotFoundError('Service not found');
+      await invalidateHouseholdCache(req.hhId);
+      response.success(res, { message: 'Deleted' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * GET /api/households/:hhId/vehicles/maintenance-forecast
  * Item 224: Prediction based on mileage
  */
